@@ -7,13 +7,11 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# IDE & OS files
 .vscode/
 .idea/
 *.swp
 .DS_Store
 Thumbs.db
 
-# Local test outputs
 output/
 *.tmp
