@@ -16,12 +16,26 @@ def _is_int(value) -> bool:
     return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
 
 
+def _is_number(value) -> bool:
+    """Return True for real numbers while rejecting booleans."""
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
+        value, (bool, np.bool_)
+    )
+
+
 def _validate_plane(plane: int) -> int:
     if not _is_int(plane):
         raise TypeError("plane must be an integer")
     if not 0 <= plane <= 7:
         raise ValueError("plane must be between 0 and 7")
     return int(plane)
+
+
+def _mask_to_binary(mask: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
+    """Convert a 2D boolean mask into a 0/255 uint8 image of `shape`."""
+    result = np.zeros(shape, dtype=np.uint8)
+    result[mask] = 255
+    return result
 
 
 # Function for clear exception handling of the incoming array, instead of repeating the same code.
@@ -114,3 +128,88 @@ def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndar
         bitmask |= 1 << _validate_plane(plane)
 
     return (image & np.uint8(bitmask)).astype(np.uint8)
+
+
+def global_threshold(image: np.ndarray, threshold: int) -> np.ndarray:
+    """Binarize an image using a fixed luminance threshold (s = 255 if r > T else 0).
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+        threshold: Cutoff intensity in 0..255 (strictly greater passes).
+    Returns:
+        Binary uint8 image (values 0 and 255) with the same shape.
+    """
+    _validate_image(image)
+    if not _is_int(threshold):
+        raise TypeError("threshold must be an integer")
+    if not 0 <= threshold <= 255:
+        raise ValueError("threshold must be between 0 and 255")
+
+    return _mask_to_binary(_to_luminance(image) > threshold, image.shape)
+
+
+def otsu_threshold(image: np.ndarray) -> np.ndarray:
+    """Automatically binarize an image using Otsu's between-class variance method.
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+    Returns:
+        Binary uint8 image (values 0 and 255) with the same shape.
+    """
+    _validate_image(image)
+    gray = np.rint(_to_luminance(image)).astype(np.uint8)
+    hist = np.bincount(gray.ravel(), minlength=256).astype(np.float64)
+    probs = hist / hist.sum()
+
+    w0 = np.cumsum(probs)
+    w1 = 1.0 - w0
+    cum_mean = np.cumsum(np.arange(256, dtype=np.float64) * probs)
+    total_mean = cum_mean[-1]
+
+    denom = w0 * w1
+    between_var = np.divide(
+        (total_mean * w0 - cum_mean) ** 2,
+        denom,
+        out=np.zeros_like(denom),
+        where=denom > 0,
+    )
+    return global_threshold(image, int(np.argmax(between_var)))
+
+
+def adaptive_threshold(
+    image: np.ndarray,
+    block_size: int = 11,
+    c: float = 2.0,
+) -> np.ndarray:
+    """Binarize an image using the local neighborhood mean minus constant `c`.
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+        block_size: Odd window size >= 3 around each pixel.
+        c: Constant subtracted from the local mean threshold.
+    Returns:
+        Binary uint8 image (values 0 and 255) with the same shape.
+    """
+    _validate_image(image)
+    if not _is_int(block_size):
+        raise TypeError("block_size must be an integer")
+    if block_size < 3 or block_size % 2 == 0:
+        raise ValueError("block_size must be an odd integer >= 3")
+    if not _is_number(c):
+        raise TypeError("c must be a real number")
+    if not np.isfinite(c):
+        raise ValueError("c must be finite")
+
+    lum = _to_luminance(image)
+    pad = block_size // 2
+    padded = np.pad(lum.astype(np.float64), pad, mode="edge")
+    # 2D summed-area table (integral image) computes any window sum in O(1) per pixel.
+    sat = np.pad(padded, ((1, 0), (1, 0))).cumsum(axis=0).cumsum(axis=1)
+    local_mean = (
+        sat[block_size:, block_size:]
+        - sat[:-block_size, block_size:]
+        - sat[block_size:, :-block_size]
+        + sat[:-block_size, :-block_size]
+    ) / (block_size * block_size)
+
+    return _mask_to_binary(lum > (local_mean - float(c)), image.shape)
