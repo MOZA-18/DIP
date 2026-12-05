@@ -192,23 +192,23 @@ Checked on branch `feat/task5-slicing`:
 
 | File | State |
 | :--- | :--- |
-| `src/algorithms/slicing.py` | Now contains `intensity_slice` with `binary` + `preserve` modes and luminance-based RGB handling (Step 3). |
-| `tests/test_slicing.py` | Exists but is **empty**. |
-| `docs/math_formulas.md` | Empty (owned by Member 10, but we will add our formulas there at the end). |
+| `src/algorithms/slicing.py` | Complete: implements `intensity_slice`, `extract_bit_plane`, `reconstruct_from_planes`, `global_threshold`, `otsu_threshold`, and `adaptive_threshold`. |
+| `tests/test_slicing.py` | Complete (local-only, gitignored): 80 unit tests covering all 6 functions. |
+| `docs/math_formulas.md` | Updated with all Task 5 mathematical formulas and variable definitions. |
 
-What is missing versus the README:
+What was required versus the README:
 
 - [x] Background-preserving mode for intensity slicing.
-- [ ] Bit-plane extraction (`plane 0…7`).
-- [ ] Reconstruction from selected bit planes.
-- [ ] Global thresholding (fixed `T`).
-- [ ] Otsu's automatic global threshold.
-- [ ] Adaptive (local mean) thresholding.
+- [x] Bit-plane extraction (`plane 0…7`).
+- [x] Reconstruction from selected bit planes.
+- [x] Global thresholding (fixed `T`).
+- [x] Otsu's automatic global threshold.
+- [x] Adaptive (local mean) thresholding.
 - [x] RGB handling for intensity slicing.
-- [ ] RGB handling for bit-plane slicing and thresholding.
+- [x] RGB handling for bit-plane slicing and thresholding.
 - [x] Unit tests for intensity slicing (23 passing).
-- [ ] Unit tests for bit-plane slicing and thresholding.
-- [ ] Documentation of formulas.
+- [x] Unit tests for bit-plane slicing and thresholding (57 additional tests; 80 total passing).
+- [x] Documentation of formulas and complete line-by-line beginner guide.
 
 ### Bug found in the old `intensity_slice` (fixed in Step 3)
 
@@ -236,10 +236,10 @@ pixels white on a copy of the original. See Appendix B for the line-by-line vers
 | 1 | Understand the task, set up the environment, write this guide | ✅ done |
 | 2 | Learn the handful of NumPy ideas we need (masks, `np.where`, bitwise ops) | ✅ done |
 | 3 | Implement intensity slicing (binary + background-preserving + RGB) | ✅ done |
-| 4 | Implement bit-plane extraction and reconstruction | ⬜ |
-| 5 | Implement global, Otsu, and adaptive thresholding | ⬜ |
-| 6 | Write `pytest` tests for every function | 🟡 intensity slicing done (23 tests) |
-| 7 | Add formulas to `docs/math_formulas.md`, demo checklist, commit & PR | ⬜ |
+| 4 | Implement bit-plane extraction and reconstruction | ✅ done |
+| 5 | Implement global, Otsu, and adaptive thresholding | ✅ done |
+| 6 | Write `pytest` tests for every function | ✅ done (80 tests) |
+| 7 | Add formulas to `docs/math_formulas.md`, demo checklist, commit & PR | ✅ done |
 
 ---
 
@@ -273,6 +273,10 @@ If PowerShell blocks the activation script, use the interpreter directly instead
 | 2026-11-21 | Step 3 | Rewrote `intensity_slice` with `binary` / `preserve` modes and luminance-based RGB handling; verified with a manual script. |
 | 2026-11-22 | Step 6a | Added `pytest.ini`; wrote 23 unit tests for `intensity_slice`; all pass. |
 | 2026-11-22 | Step 6b | Per request, `tests/test_slicing.py` and `pytest.ini` are now local-only (ignored by Git). |
+| 2026-12-05 | Step 4 | Implemented `extract_bit_plane` and `reconstruct_from_planes` with `_is_int` / `_validate_plane`; committed `feat(slicing): add bit-plane extraction and reconstruction`. |
+| 2026-12-05 | Step 5 | Implemented `global_threshold`, `otsu_threshold`, and `adaptive_threshold` (with O(H*W) integral image); committed `feat(slicing): add global, Otsu, and adaptive thresholding`. |
+| 2026-12-05 | Step 6c | Added Otsu bimodal and adaptive uneven-lighting tests; all 80 tests in `tests/test_slicing.py` pass in 0.34s. |
+| 2026-12-05 | Step 7 | Documented all Task 5 formulas in `docs/math_formulas.md` and added full code + line-by-line explanations (Appendices F–H) to `docs/task5_guide.md`. |
 
 ---
 
@@ -437,19 +441,54 @@ shape as an RGB input.
 
 ---
 
-## 10. Appendix B — `intensity_slice` explained line by line
+## 10. Appendix B — Helpers & `intensity_slice` explained line by line
 
-This is the function we wrote in Step 3. Open `src/algorithms/slicing.py` next to this
-section.
+These are the shared helper functions and `intensity_slice` from `src/algorithms/slicing.py`. Open `src/algorithms/slicing.py` next to this section (and see Appendices F–H below for the rest of the file).
 
 ### 10.1 The helpers
 
 ```python
 _LUMA_R, _LUMA_G, _LUMA_B = 0.299, 0.587, 0.114
+_VALID_MODES = ("binary", "preserve")
 ```
 
-Constants (uppercase by convention). The leading underscore means "private to this
-module".
+Constants (uppercase by convention). The leading underscore means "private to this module".
+
+```python
+def _is_int(value) -> bool:
+    """Return True for integers while rejecting booleans (bool subclasses int)."""
+    return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
+
+
+def _is_number(value) -> bool:
+    """Return True for real numbers while rejecting booleans."""
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
+        value, (bool, np.bool_)
+    )
+```
+
+- **Why reject booleans?** In Python, `bool` is a subclass of `int` (`isinstance(True, int)` is `True`, and `True == 1`!). Without `not isinstance(value, (bool, np.bool_))`, passing `True` as a bit plane or threshold would silently behave like `1` instead of raising an error.
+- `_is_int` accepts both standard Python `int` and NumPy integer scalars (`np.int64`, etc.).
+- `_is_number` accepts integers and floats (used for the `c` parameter in `adaptive_threshold`).
+
+```python
+def _validate_plane(plane: int) -> int:
+    if not _is_int(plane):
+        raise TypeError("plane must be an integer")
+    if not 0 <= plane <= 7:
+        raise ValueError("plane must be between 0 and 7")
+    return int(plane)
+
+
+def _mask_to_binary(mask: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
+    """Convert a 2D boolean mask into a 0/255 uint8 image of `shape`."""
+    result = np.zeros(shape, dtype=np.uint8)
+    result[mask] = 255
+    return result
+```
+
+- `_validate_plane` enforces that any bit-plane index is a real integer from `0` to `7` and converts NumPy integers to plain Python `int`.
+- `_mask_to_binary` builds an all-black (`0`) `uint8` array of the target `shape` and sets every pixel where `mask` is `True` to `255` (for RGB shapes `(H, W, 3)`, a 2D `(H, W)` mask sets all 3 channels of each selected pixel to `255` at once!).
 
 ```python
 def _validate_image(image: np.ndarray) -> None:
@@ -480,24 +519,26 @@ def _to_luminance(image: np.ndarray) -> np.ndarray:
 
 - Grayscale: just convert `uint8` → `float32` (safe for later maths).
 - RGB: collapse three channels into one brightness value per pixel.
-- `astype(np.float32)` is essential: multiplying `uint8` by `0.299` would also work,
-  but converting first makes the intent explicit and avoids surprises.
+- `astype(np.float32)` is essential: multiplying `uint8` by `0.299` would also work, but converting first makes the intent explicit and avoids surprises.
 
-### 10.2 The main function
+### 10.2 The `intensity_slice` function
 
 ```python
-def intensity_slice(image, lower, upper, mode="binary"):
+def intensity_slice(
+    image: np.ndarray,
+    lower: int,
+    upper: int,
+    mode: str = "binary",
+) -> np.ndarray:
 ```
 
-Four parameters: the image, the band bounds, and the presentation mode. `mode` has a
-default so old calls with three arguments still work.
+Four parameters: the image, the band bounds, and the presentation mode. `mode` has a default so calls with three arguments still work.
 
 ```python
     _validate_image(image)
-
-    if not isinstance(lower, (int, np.integer)):
+    if not _is_int(lower):
         raise TypeError("lower must be an integer")
-    if not isinstance(upper, (int, np.integer)):
+    if not _is_int(upper):
         raise TypeError("upper must be an integer")
     if not 0 <= lower <= upper <= 255:
         raise ValueError("bounds must satisfy 0 <= lower <= upper <= 255")
@@ -505,7 +546,7 @@ default so old calls with three arguments still work.
         raise ValueError(f"mode must be one of {_VALID_MODES}, got {mode!r}")
 ```
 
-- `(int, np.integer)` accepts both plain Python integers and NumPy integers.
+- `_is_int(...)` accepts both plain Python integers and NumPy integers while rejecting booleans.
 - `0 <= lower <= upper <= 255` is a chained comparison: all conditions at once.
 - Checking `mode` early prevents a silent wrong result later.
 
@@ -853,9 +894,9 @@ Now both `pytest` and `python -m pytest` work from the project root.
 ### 13.9 Current result
 
 ```text
-$ .\venv\Scripts\pytest.exe -q
-.......................                                                  [100%]
-23 passed in 0.13s
+$ .\venv\Scripts\pytest.exe tests/test_slicing.py -q
+................................................................................ [100%]
+80 passed in 0.34s
 ```
 
 > **Repository note:** `tests/test_slicing.py` and `pytest.ini` are listed in
@@ -877,11 +918,465 @@ $ .\venv\Scripts\pytest.exe -q
 | A test that cannot fail (`assert True`) | Assert something specific. |
 | Forgetting mutation checks | Compare a `.copy()` taken before the call. |
 
-### 13.11 What comes next
+### 13.11 Complete test coverage
 
-The same recipe will be applied to bit-plane slicing and thresholding as we implement
-them. We will also add a test that reconstructing from all eight planes returns the
-original image — the strongest possible correctness proof for that feature.
+All three deliverables in `src/algorithms/slicing.py` now have automated tests in `tests/test_slicing.py` (80 tests total):
+
+- **Intensity slicing (23 tests):** binary/preserve modes, inclusive bounds, RGB luminance (no speckles), no input mutation, input validation.
+- **Bit-plane slicing (38 tests):** extracting planes `0…7` on grayscale & RGB, reconstructing from selected planes, reconstructing from all 8 planes equals the original image, empty/duplicate/unordered plane lists, validation (including rejecting `True`, bare ints, and strings).
+- **Thresholding (19 tests):** global thresholding (exclusive boundary `>`, `0`, `255`, RGB), Otsu thresholding (bimodal separation, uniform image, RGB), adaptive thresholding (uneven lighting, RGB), and parameter validation (`block_size` odd `>= 3`, finite `c`).
+
+---
+
+## 14. Appendix F — Bit-plane slicing explained line by line
+
+### 14.1 `extract_bit_plane`
+
+```python
+def extract_bit_plane(image: np.ndarray, plane: int) -> np.ndarray:
+    _validate_image(image)
+    plane = _validate_plane(plane)
+    return (((image >> plane) & 1) * 255).astype(np.uint8)
+```
+
+Let's walk through what happens to pixel value `156` (`10011100` in binary) when `plane = 4`:
+
+1. `_validate_image(image)` ensures we received a valid `uint8` 2D or 3D RGB NumPy array.
+2. `plane = _validate_plane(plane)` verifies `plane` is an integer in `0…7` (and not a boolean like `True`).
+3. `image >> plane` shifts every pixel's bits right by `4` places:
+   - `10011100 >> 4` becomes `00001001` (the bit that used to be at position 4 is now at the very right end, position 0).
+4. `& 1` masks out every bit except position 0:
+   - `00001001 & 00000001` becomes `1` (if bit 4 was `1`) or `0` (if bit 4 was `0`).
+5. `* 255` scales `0 / 1` up to `0 / 255` so the bit plane is visible on screen (otherwise `1` looks pure black to human eyes!).
+6. `.astype(np.uint8)` ensures the return type matches the project contract (`uint8`), and because `>>` and `&` never mutate `image`, the original array is safe for Undo/Redo.
+
+> **Why no luminance conversion here?** Bit-plane slicing inspects the raw stored bits of every number in the array. For an RGB pixel `(R, G, B)`, extracting plane `k` shows bit `k` of Red, bit `k` of Green, and bit `k` of Blue independently.
+
+### 14.2 `reconstruct_from_planes`
+
+```python
+def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndarray:
+    _validate_image(image)
+    if isinstance(planes, (str, bytes)):
+        raise TypeError("planes must be an iterable of integers")
+
+    bitmask = 0
+    for plane in planes:
+        bitmask |= 1 << _validate_plane(plane)
+
+    return (image & np.uint8(bitmask)).astype(np.uint8)
+```
+
+Why is this so short? Instead of extracting each plane one by one and adding them up in a slow loop over images, we build **one single 8-bit mask** first:
+
+1. `if isinstance(planes, (str, bytes)):` — In Python, a string like `"7"` is iterable (iterating over `"7"` yields `"7"`). Rejecting `str` and `bytes` upfront gives a clean `TypeError`. If someone passes a bare integer like `7` or `None`, the `for plane in planes:` loop automatically raises `TypeError: '...' object is not iterable`.
+2. `bitmask = 0` starts with `00000000` in binary.
+3. For each `plane` in `planes`:
+   - `_validate_plane(plane)` confirms `0 <= plane <= 7`.
+   - `1 << plane` creates a number with **only bit `plane` turned on** (e.g., `1 << 7 = 128 = 10000000`, `1 << 2 = 4 = 00000100`).
+   - `bitmask |= ...` uses bitwise OR (`|`) to turn that bit on inside `bitmask`. Because `|` is idempotent (`1 | 1 == 1`) and commutative, **duplicates and ordering don't matter** (`[5, 7, 6, 7]` produces the exact same `bitmask` as `[7, 6, 5]`).
+   - If `planes` is empty `[]`, `bitmask` stays `0`, so the result is all black (`0`).
+4. `image & np.uint8(bitmask)` applies bitwise AND across the entire NumPy array in one C-speed operation! Only the bits enabled in `bitmask` survive; all other bits are zeroed out.
+
+Concrete trace for pixel `156` (`10011100`) and `planes = [7, 6, 5]`:
+
+```text
+1 << 7 = 10000000 (128)
+1 << 6 = 01000000 (64)
+1 << 5 = 00100000 (32)
+bitmask = 10000000 | 01000000 | 00100000 = 11100000 (224)
+
+pixel:   10011100 (156)
+bitmask: 11100000 (224)
+AND  ->  10000000 (128)
+```
+
+### 14.3 How the GUI calls bit-plane slicing
+
+```python
+from src.algorithms.slicing import extract_bit_plane, reconstruct_from_planes
+
+msb_view = extract_bit_plane(image, plane=7)
+compressed = reconstruct_from_planes(image, planes=[7, 6, 5])
+```
+
+---
+
+## 15. Appendix G — Thresholding explained line by line
+
+### 15.1 `global_threshold`
+
+```python
+def global_threshold(image: np.ndarray, threshold: int) -> np.ndarray:
+    _validate_image(image)
+    if not _is_int(threshold):
+        raise TypeError("threshold must be an integer")
+    if not 0 <= threshold <= 255:
+        raise ValueError("threshold must be between 0 and 255")
+
+    return _mask_to_binary(_to_luminance(image) > threshold, image.shape)
+```
+
+- `_to_luminance(image)` gives a 2D `(H, W)` `float32` brightness map (works identically for grayscale and RGB).
+- `_to_luminance(image) > threshold` creates a 2D boolean mask: `True` where brightness is **strictly greater** than `threshold`, `False` otherwise.
+- `_mask_to_binary(..., image.shape)` creates a `uint8` array of the original shape filled with `0`, and paints `255` wherever the mask is `True`.
+- Notice what happens at the extremes:
+  - `threshold = 0`: pixel `0` is not `> 0` (`0`), while `1…255` become `255`.
+  - `threshold = 255`: no 8-bit pixel is `> 255`, so the whole image becomes `0`.
+
+### 15.2 `otsu_threshold` (automatic threshold selection)
+
+```python
+def otsu_threshold(image: np.ndarray) -> np.ndarray:
+    _validate_image(image)
+    gray = np.rint(_to_luminance(image)).astype(np.uint8)
+    hist = np.bincount(gray.ravel(), minlength=256).astype(np.float64)
+    probs = hist / hist.sum()
+
+    w0 = np.cumsum(probs)
+    w1 = 1.0 - w0
+    cum_mean = np.cumsum(np.arange(256, dtype=np.float64) * probs)
+    total_mean = cum_mean[-1]
+
+    denom = w0 * w1
+    between_var = np.divide(
+        (total_mean * w0 - cum_mean) ** 2,
+        denom,
+        out=np.zeros_like(denom),
+        where=denom > 0,
+    )
+    return global_threshold(image, int(np.argmax(between_var)))
+```
+
+How does Otsu pick the best threshold without testing 256 images in a loop?
+
+1. `gray = np.rint(_to_luminance(image)).astype(np.uint8)` rounds luminance values to nearest integers `0…255` so we can count them in a 256-bin histogram.
+2. `gray.ravel()` flattens the 2D image into a 1D list of pixels, and `np.bincount(..., minlength=256)` counts how many pixels have each brightness `0, 1, …, 255` in one fast pass.
+3. `probs = hist / hist.sum()` turns counts into probabilities (fractions summing to `1.0`).
+4. For every possible threshold `t` from `0` to `255` **simultaneously**:
+   - `w0 = np.cumsum(probs)` is the fraction of pixels with intensity `<= t` (the dark class).
+   - `w1 = 1.0 - w0` is the fraction of pixels with intensity `> t` (the bright class).
+   - `cum_mean = np.cumsum(np.arange(256, dtype=np.float64) * probs)` is the cumulative intensity sum up to `t`; `total_mean = cum_mean[-1]` is the overall average brightness of the whole image.
+5. `between_var` measures how far apart the dark class mean and bright class mean are for each candidate `t`.
+   - `np.divide(..., out=np.zeros_like(denom), where=denom > 0)` safely skips any `t` where `w0` or `w1` is `0` (such as uniform images) instead of dividing by zero and printing a `RuntimeWarning`.
+6. `np.argmax(between_var)` returns the index `t` (`0…255`) with the highest separation score, and we pass that `t` straight to `global_threshold(image, ...)`.
+
+### 15.3 `adaptive_threshold` (uneven lighting)
+
+```python
+def adaptive_threshold(
+    image: np.ndarray,
+    block_size: int = 11,
+    c: float = 2.0,
+) -> np.ndarray:
+    _validate_image(image)
+    if not _is_int(block_size):
+        raise TypeError("block_size must be an integer")
+    if block_size < 3 or block_size % 2 == 0:
+        raise ValueError("block_size must be an odd integer >= 3")
+    if not _is_number(c):
+        raise TypeError("c must be a real number")
+    if not np.isfinite(c):
+        raise ValueError("c must be finite")
+
+    lum = _to_luminance(image)
+    pad = block_size // 2
+    padded = np.pad(lum.astype(np.float64), pad, mode="edge")
+    # 2D summed-area table (integral image) computes any window sum in O(1) per pixel.
+    sat = np.pad(padded, ((1, 0), (1, 0))).cumsum(axis=0).cumsum(axis=1)
+    local_mean = (
+        sat[block_size:, block_size:]
+        - sat[:-block_size, block_size:]
+        - sat[block_size:, :-block_size]
+        + sat[:-block_size, :-block_size]
+    ) / (block_size * block_size)
+
+    return _mask_to_binary(lum > (local_mean - float(c)), image.shape)
+```
+
+Let's unpack every detail:
+
+1. **Why must `block_size` be an odd integer `>= 3`?**
+   An odd window (`3×3`, `5×5`, `11×11`, …) has a single pixel at its exact center, with `pad = block_size // 2` neighbors on every side. `block_size = 1` would just compare a pixel to itself.
+2. **Why `mode="edge"` padding?**
+   Border pixels still need a full `block_size × block_size` window. `mode="edge"` repeats the nearest border pixel outward instead of padding with `0` (zero padding would artificially darken the edges of bright photos and create false white borders). It also works cleanly even when `block_size` is larger than a tiny test image (e.g., a `2×3` array with `block_size=5`).
+3. **How does the 2D integral image (`sat`) work?**
+   Suppose you want the sum of numbers inside rectangle `D` below. Every entry `sat[r, c]` stores the sum of everything above and to the left of `(r, c)`:
+
+   ```text
+   +---------+-------+
+   |    A    |   B   |
+   +---------+-------+
+   |    C    |   D   |
+   +---------+-------+
+
+   sum(D) = sat[bottom_right] - sat[top_right] - sat[bottom_left] + sat[top_left]
+   ```
+
+   We subtract `A + B` and `A + C`, which removes `A` twice, so we add `A` back once!
+   - `np.pad(padded, ((1, 0), (1, 0)))` adds one row and column of `0`s at the top/left so top-edge lookups are valid without special `if` branches.
+   - `.cumsum(axis=0).cumsum(axis=1)` builds the entire table in two fast NumPy passes.
+   - Using `float64` prevents floating-point rounding drift when summing millions of pixels on 4K images.
+   - Because of this trick, `adaptive_threshold` takes the **exact same time** whether `block_size` is `3` or `101`!
+4. **What does `c` do?**
+   We compare `lum > (local_mean - c)`. A small positive `c` (like `2.0` or `5.0`) sets the threshold slightly below the local average, so flat paper regions (`lum == local_mean > local_mean - c`) become white (`255`) while dark ink/objects become black (`0`), regardless of shadows across the page.
+
+### 15.4 How the GUI calls thresholding
+
+```python
+from src.algorithms.slicing import (
+    adaptive_threshold,
+    global_threshold,
+    otsu_threshold,
+)
+
+bw_global = global_threshold(image, threshold=128)
+bw_otsu = otsu_threshold(image)
+bw_adapt = adaptive_threshold(image, block_size=11, c=2.0)
+```
+
+---
+
+## 16. Appendix H — Complete `src/algorithms/slicing.py` source & Demo checklist
+
+### 16.1 Complete module source code
+
+```python
+# Task 5: Intensity slicing, bit-plane slicing, and thresholding algorithms.
+from collections.abc import Iterable
+import numpy as np
+
+# Constants for converting RGB to luminance.
+# Pulled from https://en.wikipedia.org/wiki/Grayscale#Converting_color_to_grayscale
+
+_LUMA_R, _LUMA_G, _LUMA_B = 0.299, 0.587, 0.114
+# Because we have two main modes, binary and background-preserving.
+_VALID_MODES = ("binary", "preserve")
+
+
+def _is_int(value) -> bool:
+    """Return True for integers while rejecting booleans (bool subclasses int)."""
+    return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
+
+
+def _is_number(value) -> bool:
+    """Return True for real numbers while rejecting booleans."""
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
+        value, (bool, np.bool_)
+    )
+
+
+def _validate_plane(plane: int) -> int:
+    if not _is_int(plane):
+        raise TypeError("plane must be an integer")
+    if not 0 <= plane <= 7:
+        raise ValueError("plane must be between 0 and 7")
+    return int(plane)
+
+
+def _mask_to_binary(mask: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
+    """Convert a 2D boolean mask into a 0/255 uint8 image of `shape`."""
+    result = np.zeros(shape, dtype=np.uint8)
+    result[mask] = 255
+    return result
+
+
+# Function for clear exception handling of the incoming array, instead of repeating the same code.
+def _validate_image(image: np.ndarray) -> None:
+    if not isinstance(image, np.ndarray):
+        raise TypeError("image must be a NumPy array")
+    if image.dtype != np.uint8:
+        raise ValueError("image must have dtype uint8")
+    if image.ndim == 2:
+        return
+    if image.ndim == 3 and image.shape[2] == 3:
+        return
+    raise ValueError("image must have shape (H, W) or (H, W, 3)")
+
+
+# Because we want to support both grayscale and RGB images, we need to convert RGB to luminance for the slicing operation.
+def _to_luminance(image: np.ndarray) -> np.ndarray:
+    if image.ndim == 2:
+        return image.astype(np.float32)
+
+    rgb = image.astype(np.float32)
+    return _LUMA_R * rgb[..., 0] + _LUMA_G * rgb[..., 1] + _LUMA_B * rgb[..., 2]
+
+
+# Start of the main function for intensity slicing.
+def intensity_slice(
+    image: np.ndarray,
+    lower: int,
+    upper: int,
+    mode: str = "binary",
+) -> np.ndarray:
+    """Highlight pixels whose luminance falls inside [lower, upper].
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+        lower: Inclusive lower intensity bound (0..255).
+        upper: Inclusive upper intensity bound (lower..255).
+        mode: 'binary' (0/255) or 'preserve' (keep outside pixels).
+    Returns:
+        Processed image with the same shape and dtype uint8.
+    """
+    _validate_image(image)
+    if not _is_int(lower):
+        raise TypeError("lower must be an integer")
+    if not _is_int(upper):
+        raise TypeError("upper must be an integer")
+    if not 0 <= lower <= upper <= 255:
+        raise ValueError("bounds must satisfy 0 <= lower <= upper <= 255")
+    if mode not in _VALID_MODES:
+        raise ValueError(f"mode must be one of {_VALID_MODES}, got {mode!r}")
+
+    luminance = _to_luminance(image)
+    mask = (luminance >= lower) & (luminance <= upper)
+
+    # Binary mode starts from black, preserve mode starts from the original.
+    result = np.zeros_like(image) if mode == "binary" else image.copy()
+
+    # Every selected pixel becomes white (all channels, for RGB).
+    result[mask] = 255
+    return result
+
+
+def extract_bit_plane(image: np.ndarray, plane: int) -> np.ndarray:
+    """Extract a single bit plane (0=LSB .. 7=MSB) scaled to 0 or 255.
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+        plane: Bit position in 0..7.
+    Returns:
+        Binary uint8 image (values 0 and 255) with the same shape.
+    """
+    _validate_image(image)
+    plane = _validate_plane(plane)
+    return (((image >> plane) & 1) * 255).astype(np.uint8)
+
+
+def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndarray:
+    """Reconstruct an image keeping only the selected bit planes (0..7).
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+        planes: Iterable of bit plane indices in 0..7.
+    Returns:
+        Reconstructed uint8 image with the same shape.
+    """
+    _validate_image(image)
+    if isinstance(planes, (str, bytes)):
+        raise TypeError("planes must be an iterable of integers")
+
+    bitmask = 0
+    for plane in planes:
+        bitmask |= 1 << _validate_plane(plane)
+
+    return (image & np.uint8(bitmask)).astype(np.uint8)
+
+
+def global_threshold(image: np.ndarray, threshold: int) -> np.ndarray:
+    """Binarize an image using a fixed luminance threshold (s = 255 if r > T else 0).
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+        threshold: Cutoff intensity in 0..255 (strictly greater passes).
+    Returns:
+        Binary uint8 image (values 0 and 255) with the same shape.
+    """
+    _validate_image(image)
+    if not _is_int(threshold):
+        raise TypeError("threshold must be an integer")
+    if not 0 <= threshold <= 255:
+        raise ValueError("threshold must be between 0 and 255")
+
+    return _mask_to_binary(_to_luminance(image) > threshold, image.shape)
+
+
+def otsu_threshold(image: np.ndarray) -> np.ndarray:
+    """Automatically binarize an image using Otsu's between-class variance method.
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+    Returns:
+        Binary uint8 image (values 0 and 255) with the same shape.
+    """
+    _validate_image(image)
+    gray = np.rint(_to_luminance(image)).astype(np.uint8)
+    hist = np.bincount(gray.ravel(), minlength=256).astype(np.float64)
+    probs = hist / hist.sum()
+
+    w0 = np.cumsum(probs)
+    w1 = 1.0 - w0
+    cum_mean = np.cumsum(np.arange(256, dtype=np.float64) * probs)
+    total_mean = cum_mean[-1]
+
+    denom = w0 * w1
+    between_var = np.divide(
+        (total_mean * w0 - cum_mean) ** 2,
+        denom,
+        out=np.zeros_like(denom),
+        where=denom > 0,
+    )
+    return global_threshold(image, int(np.argmax(between_var)))
+
+
+def adaptive_threshold(
+    image: np.ndarray,
+    block_size: int = 11,
+    c: float = 2.0,
+) -> np.ndarray:
+    """Binarize an image using the local neighborhood mean minus constant `c`.
+
+    Args:
+        image: Input image of shape (H, W) or (H, W, 3), dtype uint8.
+        block_size: Odd window size >= 3 around each pixel.
+        c: Constant subtracted from the local mean threshold.
+    Returns:
+        Binary uint8 image (values 0 and 255) with the same shape.
+    """
+    _validate_image(image)
+    if not _is_int(block_size):
+        raise TypeError("block_size must be an integer")
+    if block_size < 3 or block_size % 2 == 0:
+        raise ValueError("block_size must be an odd integer >= 3")
+    if not _is_number(c):
+        raise TypeError("c must be a real number")
+    if not np.isfinite(c):
+        raise ValueError("c must be finite")
+
+    lum = _to_luminance(image)
+    pad = block_size // 2
+    padded = np.pad(lum.astype(np.float64), pad, mode="edge")
+    # 2D summed-area table (integral image) computes any window sum in O(1) per pixel.
+    sat = np.pad(padded, ((1, 0), (1, 0))).cumsum(axis=0).cumsum(axis=1)
+    local_mean = (
+        sat[block_size:, block_size:]
+        - sat[:-block_size, block_size:]
+        - sat[block_size:, :-block_size]
+        + sat[:-block_size, :-block_size]
+    ) / (block_size * block_size)
+
+    return _mask_to_binary(lum > (local_mean - float(c)), image.shape)
+```
+
+### 16.2 Quick-reference summary of all 6 functions
+
+| Function | Parameters | RGB strategy | Output |
+| :--- | :--- | :--- | :--- |
+| `intensity_slice` | `image, lower, upper, mode="binary"` | BT.601 luminance mask | `255` in `[lower, upper]`, `0` or original outside |
+| `extract_bit_plane` | `image, plane` (`0…7`) | Per-channel raw bits | `0` or `255` showing bit `plane` |
+| `reconstruct_from_planes` | `image, planes` (iterable of `0…7`) | Per-channel raw bits | Original image keeping only bits in `planes` |
+| `global_threshold` | `image, threshold` (`0…255`) | BT.601 luminance mask | `255` where `luminance > threshold`, else `0` |
+| `otsu_threshold` | `image` | BT.601 luminance histogram | `255` / `0` split at optimal Otsu threshold |
+| `adaptive_threshold` | `image, block_size=11, c=2.0` | BT.601 luminance integral image | `255` where `lum > local_mean - c`, else `0` |
+
+### 16.3 Demo & presentation checklist
+
+1. **Intensity slicing:** show `binary` vs `preserve` on a photo or X-ray to highlight a mid-tone band without losing context.
+2. **Bit-plane slicing:** compare plane `7` (MSB, clear structure) against plane `0` (LSB, noise-like), then reconstruct from `[7, 6, 5]` (posterized compression) vs `range(8)` (lossless identity).
+3. **Thresholding:** show `global_threshold` failing on a shadowed document photo, `otsu_threshold` finding the bimodal split automatically, and `adaptive_threshold` cleanly reading text across both shadowed and bright areas.
+4. **Tests:** run `.\venv\Scripts\pytest.exe tests/test_slicing.py -v` to show all 80 tests passing.
 
 
 
