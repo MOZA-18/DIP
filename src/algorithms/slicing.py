@@ -1,23 +1,17 @@
-# Task 5: Intensity slicing, bit-plane slicing, and thresholding algorithms.
 from collections.abc import Iterable
 import numpy as np
 
-# Constants for converting RGB to luminance. 
-# Pulled from https://en.wikipedia.org/wiki/Grayscale#Converting_color_to_grayscale
-
+# ITU-R BT.601 luma weights (human eye is most sensitive to green)
 _LUMA_R, _LUMA_G, _LUMA_B = 0.299, 0.587, 0.114
-# Because we have two main modes, binary and background-preserving.
 _VALID_MODES = ("binary", "preserve")
 
 
-
 def _is_int(value) -> bool:
-    """Return True for integers while rejecting booleans (bool subclasses int)."""
+    # bool subclasses int in Python, so reject it explicitly
     return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
 
 
 def _is_number(value) -> bool:
-    """Return True for real numbers while rejecting booleans."""
     return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
         value, (bool, np.bool_)
     )
@@ -32,13 +26,11 @@ def _validate_plane(plane: int) -> int:
 
 
 def _mask_to_binary(mask: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
-    """Convert a 2D boolean mask into a 0/255 uint8 image of `shape`."""
     result = np.zeros(shape, dtype=np.uint8)
     result[mask] = 255
     return result
 
 
-# Function for clear exception handling of the incoming array, instead of repeating the same code.
 def _validate_image(image: np.ndarray) -> None:
     if not isinstance(image, np.ndarray):
         raise TypeError("image must be a NumPy array")
@@ -50,7 +42,7 @@ def _validate_image(image: np.ndarray) -> None:
         return
     raise ValueError("image must have shape (H, W) or (H, W, 3)")
 
-# Because we want to support both grayscale and RGB images, we need to convert RGB to luminance for the slicing operation. 
+
 def _to_luminance(image: np.ndarray) -> np.ndarray:
     if image.ndim == 2:
         return image.astype(np.float32)
@@ -58,7 +50,7 @@ def _to_luminance(image: np.ndarray) -> np.ndarray:
     rgb = image.astype(np.float32)
     return _LUMA_R * rgb[..., 0] + _LUMA_G * rgb[..., 1] + _LUMA_B * rgb[..., 2]
 
-# Start of the main function for intensity slicing.
+
 def intensity_slice(
     image: np.ndarray,
     lower: int,
@@ -85,13 +77,12 @@ def intensity_slice(
     if mode not in _VALID_MODES:
         raise ValueError(f"mode must be one of {_VALID_MODES}, got {mode!r}")
 
+    # Use 2D luminance on RGB so every pixel gets one decision (no colour speckles)
     luminance = _to_luminance(image)
     mask = (luminance >= lower) & (luminance <= upper)
 
-    # Binary mode starts from black, preserve mode starts from the original.
+    # copy() keeps the original intact for Undo/Redo
     result = np.zeros_like(image) if mode == "binary" else image.copy()
-
-    # Every selected pixel becomes white (all channels, for RGB).
     result[mask] = 255
     return result
 
@@ -107,6 +98,7 @@ def extract_bit_plane(image: np.ndarray, plane: int) -> np.ndarray:
     """
     _validate_image(image)
     plane = _validate_plane(plane)
+    # Shift bit k to LSB, isolate with & 1, scale 0/1 -> 0/255 for display
     return (((image >> plane) & 1) * 255).astype(np.uint8)
 
 
@@ -123,6 +115,7 @@ def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndar
     if isinstance(planes, (str, bytes)):
         raise TypeError("planes must be an iterable of integers")
 
+    # Combine selected planes into one 8-bit mask so reconstruction is a single bitwise AND
     bitmask = 0
     for plane in planes:
         bitmask |= 1 << _validate_plane(plane)
@@ -161,11 +154,13 @@ def otsu_threshold(image: np.ndarray) -> np.ndarray:
     hist = np.bincount(gray.ravel(), minlength=256).astype(np.float64)
     probs = hist / hist.sum()
 
+    # Maximize between-class variance across all 0..255 candidates at once
     w0 = np.cumsum(probs)
     w1 = 1.0 - w0
     cum_mean = np.cumsum(np.arange(256, dtype=np.float64) * probs)
     total_mean = cum_mean[-1]
 
+    # Safe divide skips empty classes (denom == 0) to handle uniform images
     denom = w0 * w1
     between_var = np.divide(
         (total_mean * w0 - cum_mean) ** 2,
@@ -203,8 +198,9 @@ def adaptive_threshold(
     lum = _to_luminance(image)
     pad = block_size // 2
     padded = np.pad(lum.astype(np.float64), pad, mode="edge")
-    # 2D summed-area table (integral image) computes any window sum in O(1) per pixel.
+    # 2D integral image (summed-area table): O(1) window sum per pixel regardless of block_size
     sat = np.pad(padded, ((1, 0), (1, 0))).cumsum(axis=0).cumsum(axis=1)
+    # Inclusion-exclusion: bottom_right - top_right - bottom_left + top_left
     local_mean = (
         sat[block_size:, block_size:]
         - sat[:-block_size, block_size:]
