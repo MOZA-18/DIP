@@ -527,3 +527,20 @@ def test_adaptive_threshold_rejects_invalid_c():
         adaptive_threshold(THRESH_IMAGE, c="x")
     with pytest.raises(ValueError):
         adaptive_threshold(THRESH_IMAGE, c=float("nan"))
+
+
+@pytest.mark.parametrize("shape", [(8, 10), (8, 10, 3)])
+def test_public_functions_work_with_default_arguments(shape):
+    rng = np.random.default_rng(12)
+    image = rng.integers(0, 256, size=shape, dtype=np.uint8)
+    for fn in (
+        intensity_slice,
+        extract_bit_plane,
+        reconstruct_from_planes,
+        global_threshold,
+        otsu_threshold,
+        adaptive_threshold,
+    ):
+        result = fn(image)
+        assert result.shape == image.shape
+        assert result.dtype == np.uint8

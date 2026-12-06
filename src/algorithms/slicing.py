@@ -34,8 +34,8 @@ def _to_luminance(image: np.ndarray) -> np.ndarray:
 
 def intensity_slice(
     image: np.ndarray,
-    lower: float,
-    upper: float,
+    lower: float = 100,
+    upper: float = 180,
     mode: str = "binary",
 ) -> np.ndarray:
     """Highlight pixels whose luminance falls inside [lower, upper]."""
@@ -54,7 +54,7 @@ def intensity_slice(
     return result
 
 
-def extract_bit_plane(image: np.ndarray, plane: int) -> np.ndarray:
+def extract_bit_plane(image: np.ndarray, plane: int = 7) -> np.ndarray:
     """Extract a single bit plane (0=LSB .. 7=MSB) scaled to 0 or 255."""
     _validate_image(image)
     if not 0 <= plane <= 7:
@@ -63,7 +63,10 @@ def extract_bit_plane(image: np.ndarray, plane: int) -> np.ndarray:
     return (((image >> plane) & 1) * 255).astype(np.uint8)
 
 
-def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndarray:
+def reconstruct_from_planes(
+    image: np.ndarray,
+    planes: Iterable[int] = (7, 6, 5),
+) -> np.ndarray:
     """Reconstruct an image keeping only the selected bit planes (0..7)."""
     _validate_image(image)
 
@@ -77,7 +80,7 @@ def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndar
     return image & np.uint8(bitmask)
 
 
-def global_threshold(image: np.ndarray, threshold: float) -> np.ndarray:
+def global_threshold(image: np.ndarray, threshold: float = 128) -> np.ndarray:
     """Binarize an image using a fixed luminance threshold (s = 255 if r > T else 0)."""
     _validate_image(image)
     if not 0 <= threshold <= 255:
