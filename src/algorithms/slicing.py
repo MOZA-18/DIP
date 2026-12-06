@@ -36,6 +36,8 @@ def _validate_image(image: np.ndarray) -> None:
         raise TypeError("image must be a NumPy array")
     if image.dtype != np.uint8:
         raise ValueError("image must have dtype uint8")
+    if image.size == 0:
+        raise ValueError("image cannot be empty")
     if image.ndim == 2:
         return
     if image.ndim == 3 and image.shape[2] == 3:

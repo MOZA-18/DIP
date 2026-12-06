@@ -132,6 +132,21 @@ def test_rejects_wrong_shape(shape):
         intensity_slice(np.zeros(shape, dtype=np.uint8), 0, 255)
 
 
+@pytest.mark.parametrize("shape", [(0, 0), (0, 5), (0, 5, 3)])
+def test_rejects_empty_image(shape):
+    empty = np.zeros(shape, dtype=np.uint8)
+    for fn, args in (
+        (intensity_slice, (0, 255)),
+        (extract_bit_plane, (7,)),
+        (reconstruct_from_planes, ([7],)),
+        (global_threshold, (128,)),
+        (otsu_threshold, ()),
+        (adaptive_threshold, ()),
+    ):
+        with pytest.raises(ValueError):
+            fn(empty, *args)
+
+
 @pytest.mark.parametrize(
     "lower, upper",
     [
