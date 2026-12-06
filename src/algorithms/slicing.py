@@ -55,8 +55,8 @@ def _to_luminance(image: np.ndarray) -> np.ndarray:
 
 def intensity_slice(
     image: np.ndarray,
-    lower: int,
-    upper: int,
+    lower: float,
+    upper: float,
     mode: str = "binary",
 ) -> np.ndarray:
     """Highlight pixels whose luminance falls inside [lower, upper].
@@ -70,10 +70,10 @@ def intensity_slice(
         Processed image with the same shape and dtype uint8.
     """
     _validate_image(image)
-    if not _is_int(lower):
-        raise TypeError("lower must be an integer")
-    if not _is_int(upper):
-        raise TypeError("upper must be an integer")
+    if not _is_number(lower):
+        raise TypeError("lower must be a real number")
+    if not _is_number(upper):
+        raise TypeError("upper must be a real number")
     if not 0 <= lower <= upper <= 255:
         raise ValueError("bounds must satisfy 0 <= lower <= upper <= 255")
     if mode not in _VALID_MODES:
@@ -125,7 +125,7 @@ def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndar
     return (image & np.uint8(bitmask)).astype(np.uint8)
 
 
-def global_threshold(image: np.ndarray, threshold: int) -> np.ndarray:
+def global_threshold(image: np.ndarray, threshold: float) -> np.ndarray:
     """Binarize an image using a fixed luminance threshold (s = 255 if r > T else 0).
 
     Args:
@@ -135,8 +135,8 @@ def global_threshold(image: np.ndarray, threshold: int) -> np.ndarray:
         Binary uint8 image (values 0 and 255) with the same shape.
     """
     _validate_image(image)
-    if not _is_int(threshold):
-        raise TypeError("threshold must be an integer")
+    if not _is_number(threshold):
+        raise TypeError("threshold must be a real number")
     if not 0 <= threshold <= 255:
         raise ValueError("threshold must be between 0 and 255")
 

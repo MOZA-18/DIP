@@ -160,9 +160,13 @@ def test_rejects_invalid_bounds(lower, upper):
         intensity_slice(GRAY, lower, upper)
 
 
-def test_rejects_non_integer_bounds():
+def test_accepts_float_slider_bounds():
+    np.testing.assert_array_equal(
+        intensity_slice(GRAY, 100.0, 150.0),
+        intensity_slice(GRAY, 100, 150),
+    )
     with pytest.raises(TypeError):
-        intensity_slice(GRAY, 10.5, 100)
+        intensity_slice(GRAY, "100", 150)
 
 
 def test_rejects_invalid_mode():
@@ -502,7 +506,11 @@ def test_global_threshold_rejects_invalid_threshold():
     with pytest.raises(ValueError):
         global_threshold(THRESH_IMAGE, -1)
     with pytest.raises(TypeError):
-        global_threshold(THRESH_IMAGE, 1.5)
+        global_threshold(THRESH_IMAGE, "100")
+    np.testing.assert_array_equal(
+        global_threshold(THRESH_IMAGE, 100.0),
+        global_threshold(THRESH_IMAGE, 100),
+    )
 
 
 def test_adaptive_threshold_rejects_invalid_block_size():
