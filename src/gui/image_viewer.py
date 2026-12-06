@@ -113,8 +113,13 @@ class ImageViewer(ctk.CTkFrame):
             )
         ):
             if image is None:
-                self._ctk_images[index] = None
+                # CTkLabel.configure(image=None) updates its own state but does
+                # not clear the underlying tkinter.Label image option.  Clear
+                # it explicitly, then release the CTkImage reference; otherwise
+                # the next render references a deleted Tk image ("pyimageN").
+                label._label.configure(image="")
                 label.configure(image=None, text="Open an image to preview")
+                self._ctk_images[index] = None
                 continue
 
             width = max(1, label.winfo_width() - 20)
@@ -124,5 +129,6 @@ class ImageViewer(ctk.CTkFrame):
             else:
                 max_size = (max(1, int(width * self.zoom)), max(1, int(height * self.zoom)))
             display_image = to_ctk_image(image, max_size=max_size)
-            self._ctk_images[index] = display_image
+            # Keep the previous CTkImage alive until the label has switched.
             label.configure(image=display_image, text="")
+            self._ctk_images[index] = display_image
