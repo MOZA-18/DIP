@@ -168,7 +168,7 @@ def otsu_threshold(image: np.ndarray) -> np.ndarray:
         out=np.zeros_like(denom),
         where=denom > 0,
     )
-    return global_threshold(image, int(np.argmax(between_var)))
+    return _mask_to_binary(gray > int(np.argmax(between_var)), image.shape)
 
 
 def adaptive_threshold(

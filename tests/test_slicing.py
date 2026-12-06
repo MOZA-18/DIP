@@ -424,6 +424,18 @@ def test_otsu_threshold_separates_bimodal_image():
     assert np.all(result[16:, :] == 255)
 
 
+def test_otsu_threshold_separates_close_rgb_luminance():
+    # Pure red has BT.601 luminance 76.245 (rounds to 76); [77, 77, 77] has luminance 77.
+    image = np.zeros((10, 10, 3), dtype=np.uint8)
+    image[:5] = [255, 0, 0]
+    image[5:] = [77, 77, 77]
+
+    result = otsu_threshold(image)
+
+    assert np.all(result[:5] == 0)
+    assert np.all(result[5:] == 255)
+
+
 def test_adaptive_threshold_returns_binary():
     rng = np.random.default_rng(7)
     image = rng.integers(0, 256, size=(32, 40), dtype=np.uint8)
