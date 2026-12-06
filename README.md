@@ -1,5 +1,13 @@
 # Spatial Domain Image Enhancement Studio
 
+> **Implementation status (QA audit, 2026-12-06):** This README describes the
+> intended complete system. On the audited branch only `intensity.py`,
+> `slicing.py`, the core pipeline, image I/O and the GUI shell are implemented.
+> Histogram, smoothing, sharpening, noise and the GUI control/histogram panels
+> are **not implemented** (0-byte files). See
+> [`docs/qa/module-status-report.md`](docs/qa/module-status-report.md) for the
+> verified status and test evidence.
+
 A desktop Digital Image Processing (DIP) application built with **Python**, **CustomTkinter**, and **NumPy**. All spatial domain enhancement algorithms are implemented from scratch using matrix operations rather than high-level library shortcuts.
 
 ---

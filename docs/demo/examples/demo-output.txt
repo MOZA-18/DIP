@@ -1,0 +1,83 @@
+Spatial Domain Image Enhancement Studio - QA demo
+Python 3.13.5, NumPy 2.5.5
+Repository: D:\UNIVERSITY\0_Practical\DIP
+Outputs:    D:\UNIVERSITY\0_Practical\DIP\docs\demo\examples\outputs
+
+Creating deterministic inputs...
+  input gray     -> docs\demo\examples\inputs\gray.png  shape=(256, 256) dtype=uint8
+  input rgb      -> docs\demo\examples\inputs\rgb.png  shape=(256, 256, 3) dtype=uint8
+  input bimodal  -> docs\demo\examples\inputs\bimodal.png  shape=(128, 128) dtype=uint8
+
+==============================================================================
+SCENARIO 1 - Intensity transforms on grayscale (Member 4)
+==============================================================================
+  gray_negative            -> gray_negative.png            min=  0 max=255 mean= 127.40
+  gray_log                 -> gray_log.png                 min=  0 max=255 mean= 206.23
+  gray_gamma_0_5           -> gray_gamma_0_5.png           min=  0 max=255 mean= 166.91
+  gray_gamma_2_0           -> gray_gamma_2_0.png           min=  0 max=255 mean=  90.16
+  gray_contrast_stretch    -> gray_contrast_stretch.png    min=  0 max=255 mean= 127.01
+
+  Formula checks on a 1x5 probe [0, 64, 128, 192, 255]:
+    negative             = [[255, 191, 127, 63, 0]]
+    log                  = [[0, 191, 223, 242, 255]]
+    gamma(0.5)           = [[0, 127, 180, 221, 255]]
+    gamma(2.0)           = [[0, 16, 64, 144, 255]]
+
+==============================================================================
+SCENARIO 2 - RGB luminance handling and its documented limitation
+==============================================================================
+  rgb_negative             -> rgb_negative.png             min=  0 max=255 mean= 121.46
+  rgb_gamma_0_5            -> rgb_gamma_0_5.png            min= 44 max=255 mean= 166.84
+
+  RGB negative is applied to luminance only (README Rule 4).
+  For saturated colours, RGB gamut clipping means Y_out != 255 - Y_in:
+    mean Y_in=128.335  mean Y_out=124.158  mean(Y_in+Y_out)=252.492
+  Neutral pixels are exact within rounding; see docs/math/examples.md.
+
+==============================================================================
+SCENARIO 3 - Slicing, bit planes and thresholding (Member 5)
+==============================================================================
+  slice_binary_80_160      -> slice_binary_80_160.png      min=  0 max=255 mean=  61.70
+  slice_preserve_80_160    -> slice_preserve_80_160.png    min=  0 max=255 mean= 160.03
+  bitplane_7               -> bitplane_7.png               min=  0 max=255 mean= 127.50
+  bitplane_5               -> bitplane_5.png               min=  0 max=255 mean= 127.50
+  reconstruct_7_6_5        -> reconstruct_7_6_5.png        min=  0 max=224 mean= 111.69
+  global_threshold_127     -> global_threshold_127.png     min=  0 max=255 mean= 127.50
+  adaptive_threshold       -> adaptive_threshold.png       min=  0 max=255 mean= 243.81
+  otsu_gray                -> otsu_gray.png                min=  0 max=255 mean= 127.50
+  otsu_bimodal             -> otsu_bimodal.png             min=  0 max=255 mean=  63.75
+
+  Bit-plane identity check on 181 = 10110101_2:
+    bits (k=0..7) = [1, 0, 1, 0, 1, 1, 0, 1]
+    reconstruct [7,5] = 160
+    reconstruct all  = 181
+
+==============================================================================
+SCENARIO 4 - Pipeline chaining, undo, redo and reset (Member 1)
+==============================================================================
+  load: history=[] can_undo=False
+  apply gamma: history=['gamma(0.5)'] shape=(256, 256)
+  apply threshold: history=['gamma(0.5)', 'global_threshold(127)'] unique=[0, 255]
+  apply negative: history=['gamma(0.5)', 'global_threshold(127)', 'negative']
+  undo: history=['gamma(0.5)', 'global_threshold(127)'] unique=[0, 255]
+  undo: history=['gamma(0.5)'] (back to gamma output)
+  redo: history=['gamma(0.5)', 'global_threshold(127)'] unique=[0, 255]
+  reset: history=[] equals_original=True
+
+==============================================================================
+SCENARIO 5 - Real file I/O roundtrip (Member 1)
+==============================================================================
+  saved: docs\demo\examples\outputs\io_roundtrip.png
+  reloaded shape=(256, 256, 3) dtype=uint8
+  exact roundtrip: True
+  info: {'width': 256, 'height': 256, 'channels': 3, 'mode': 'RGB', 'dtype': 'uint8'}
+
+==============================================================================
+DEMO COMPLETE
+==============================================================================
+Implemented and demonstrated: intensity, slicing, bit planes, global/Otsu/
+adaptive thresholding, pipeline undo/redo/reset, 8-bit image I/O.
+NOT demonstrated because not implemented: histogram processing, smoothing,
+sharpening, noise/denoising, GUI control panel and live histogram panel.
+
+Full log: docs\demo\examples\demo-output.txt
