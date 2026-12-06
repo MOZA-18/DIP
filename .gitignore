@@ -16,6 +16,4 @@ Thumbs.db
 output/
 *.tmp
 
-# Local-only test suite (kept out of the shared repo)
-tests/test_slicing.py
-pytest.ini
+
