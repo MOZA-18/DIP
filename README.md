@@ -80,7 +80,7 @@ dip-spatial-enhancer/
 │       ├── histogram.py           # Histogram calculation, Equalization, Matching, CLAHE
 │       ├── smoothing.py           # Custom 2D convolution, Box, Gaussian, Median, Min/Max filters
 │       ├── sharpening.py          # Laplacian, Unsharp Masking, High-Boost, Sobel/Prewitt
-│       └── noise.py               # Salt & Pepper, Gaussian, Speckle noise + Adaptive Median/Bilateral
+│       └── noise.py               # Salt & Pepper, Gaussian, Speckle noise + Bilateral denoising
 ├── docs/
 │   └── math_formulas.md           # Mathematical equations & explanations for the final report
 └── tests/
@@ -101,7 +101,7 @@ dip-spatial-enhancer/
 | **6** | **Histogram Processing** | `src/algorithms/histogram.py` | Implements from scratch: **Histogram & CDF Computation**, **Global Histogram Equalization**, **Histogram Matching (Specification)** against a reference image, and **Local Histogram Equalization (CLAHE)**. |
 | **7** | **Spatial Smoothing Filters** | `src/algorithms/smoothing.py` | Builds custom 2D border padding (`zero` & `reflect`) and vectorized spatial convolution; implements **Box (Averaging)**, **Weighted Gaussian**, **Median**, **Min**, and **Max** filters ($3\times3$, $5\times5$, $7\times7$). |
 | **8** | **Spatial Sharpening & Edges** | `src/algorithms/sharpening.py` | Implements derivative-based enhancement: **Laplacian Sharpening** (4-neighbor & 8-neighbor kernels), **Unsharp Masking**, **High-Boost Filtering**, and **Sobel / Prewitt** gradient magnitude sharpening. |
-| **9** | **Noise & Adaptive Denoising** | `src/algorithms/noise.py` | Builds noise generators (**Salt & Pepper**, **Gaussian**, **Speckle**) so the team can degrade images during live demos, plus **Adaptive Median** and **Bilateral** edge-preserving filters. |
+| **9** | **Noise & Edge-Preserving Denoising** | `src/algorithms/noise.py` | Builds noise generators (**Salt & Pepper**, **Gaussian**, **Speckle**) so the team can degrade images during live demos, plus the **Bilateral** edge-preserving filter. |
 | **10** | **QA Testing, Math Docs & Demo** | `tests/test_algorithms.py`<br>`docs/math_formulas.md` | Writes `pytest` unit tests for every algorithm module, catches `uint8` overflow/shape bugs, documents all mathematical formulas for the project report, and prepares demo test images. |
 
 ---
