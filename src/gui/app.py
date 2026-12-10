@@ -11,6 +11,8 @@ import customtkinter as ctk
 
 from src.core import image_io
 from src.core.pipeline import ImagePipeline
+from src.gui.control_panel import ControlPanel
+from src.gui.histogram_panel import HistogramPanel
 from src.gui.image_viewer import ImageViewer
 
 
@@ -71,9 +73,10 @@ class DIPStudioApp(ctk.CTk):
         workspace.grid_columnconfigure(2, weight=0)
         self.workspace = workspace
 
-        self.sidebar_slot = ctk.CTkFrame(workspace, width=280)
+        self.sidebar_slot = ctk.CTkFrame(workspace, width=320)
         self.sidebar_slot.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         self.sidebar_slot.grid_propagate(False)
+        self.sidebar_slot.grid_columnconfigure(0, weight=1)
         self.sidebar_slot.grid_rowconfigure(1, weight=1)
         ctk.CTkLabel(
             self.sidebar_slot, text="Controls", font=ctk.CTkFont(size=15, weight="bold")
@@ -84,9 +87,10 @@ class DIPStudioApp(ctk.CTk):
         self.viewer = ImageViewer(workspace)
         self.viewer.grid(row=0, column=1, sticky="nsew")
 
-        self.histogram_slot = ctk.CTkFrame(workspace, width=260)
+        self.histogram_slot = ctk.CTkFrame(workspace, width=330)
         self.histogram_slot.grid(row=0, column=2, sticky="nsew", padx=(10, 0))
         self.histogram_slot.grid_propagate(False)
+        self.histogram_slot.grid_columnconfigure(0, weight=1)
         self.histogram_slot.grid_rowconfigure(1, weight=1)
         ctk.CTkLabel(
             self.histogram_slot, text="Histograms", font=ctk.CTkFont(size=15, weight="bold")
@@ -100,6 +104,12 @@ class DIPStudioApp(ctk.CTk):
         self.histogram_placeholder = self._placeholder(
             self.histogram_content, "Member 3 histograms mount here", "histogram"
         )
+
+        self.control_panel = ControlPanel(self.sidebar_content, apply_operation=self.apply_operation)
+        self.mount_control_panel(self.control_panel)
+
+        self.histogram_panel = HistogramPanel(self.histogram_content)
+        self.mount_histogram_panel(self.histogram_panel)
 
     @staticmethod
     def _placeholder(parent: ctk.CTkFrame, text: str, name: str) -> ctk.CTkLabel:
@@ -189,6 +199,7 @@ class DIPStudioApp(ctk.CTk):
 
     def _refresh_image(self) -> None:
         self.viewer.set_images(self.pipeline.original, self.pipeline.current)
+        self.histogram_panel.set_images(self.pipeline.original, self.pipeline.current)
         if self.pipeline.current is None:
             self.status_var.set("Open an image to get started")
         else:
