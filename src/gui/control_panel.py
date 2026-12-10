@@ -107,10 +107,6 @@ class ControlPanel(ctk.CTkFrame):
         self._button(frame, "Equalize histogram", lambda: self._apply(
             "histogram", "histogram_equalization", step_name="histogram equalization"
         ))
-        self.clip_limit_slider = self._slider(frame, "clip_limit", "CLAHE clip", 1.0, 8.0, 2.0)
-        self._button(frame, "Apply CLAHE", lambda: self._apply(
-            "histogram", "clahe", clip_limit=self.clip_limit_slider.get(), step_name="CLAHE"
-        ))
 
     def _build_smoothing_tab(self) -> None:
         tab = self.tabs.tab("Smoothing")
@@ -134,8 +130,9 @@ class ControlPanel(ctk.CTkFrame):
         self._button(frame, "Unsharp masking", lambda: self._apply(
             "sharpening", "unsharp_masking", self.sharpen_amount_slider.get(), step_name="unsharp masking"
         ))
+        self.high_boost_slider = self._slider(frame, "high_boost", "Boost factor", 1.0, 5.0, 1.5)
         self._button(frame, "High-boost", lambda: self._apply(
-            "sharpening", "high_boost_filtering", self.sharpen_amount_slider.get(), step_name="high-boost"
+            "sharpening", "high_boost_filtering", self.high_boost_slider.get(), step_name="high-boost"
         ))
 
     def _build_noise_tab(self) -> None:
