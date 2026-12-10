@@ -183,7 +183,7 @@ Each team member should fill in their name and role number below:
 | :---: | :--- | :--- |
 | **1** | Team Lead & System Architect | Moaz Waleed  |
 | **2** | Main Window & Canvas Developer | |
-| **3** | Controls & Histogram UI Developer | |
+| **3** | Controls & Histogram UI Developer | Mohanad Galmad |
 | **4** | Point Processing I (Intensity) | Omar Mohamed |
 | **5** | Point Processing II (Slicing) | |
 | **6** | Histogram Processing | |
