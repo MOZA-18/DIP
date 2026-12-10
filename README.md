@@ -181,7 +181,7 @@ Each team member should fill in their name and role number below:
 
 | Role Number | Role | Member Name |
 | :---: | :--- | :--- |
-| **1** | Team Lead & System Architect | |
+| **1** | Team Lead & System Architect | Moaz Waleed  |
 | **2** | Main Window & Canvas Developer | |
 | **3** | Controls & Histogram UI Developer | |
 | **4** | Point Processing I (Intensity) | |
