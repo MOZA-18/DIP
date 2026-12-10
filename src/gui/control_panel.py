@@ -94,11 +94,39 @@ class ControlPanel(ctk.CTkFrame):
         self._button(intensity, "Apply gamma", lambda: self._apply(
             "intensity", "gamma_correction", self.gamma_slider.get(), step_name="gamma correction"
         ))
+        self._button(intensity, "Contrast stretching", lambda: self._apply(
+            "intensity", "contrast_stretching", step_name="contrast stretching"
+        ))
 
         slicing = self._section(tab, "Thresholding")
         self.threshold_slider = self._slider(slicing, "threshold", "Threshold", 0, 255, 127, 255)
         self._button(slicing, "Apply threshold", lambda: self._apply(
             "slicing", "global_threshold", int(round(self.threshold_slider.get())), step_name="threshold"
+        ))
+        self.slice_lower_slider = self._slider(slicing, "slice_lower", "Slice lower", 0, 255, 80, 255)
+        self.slice_upper_slider = self._slider(slicing, "slice_upper", "Slice upper", 0, 255, 160, 255)
+        self._button(slicing, "Intensity slice", lambda: self._apply(
+            "slicing", "intensity_slice",
+            int(round(self.slice_lower_slider.get())),
+            max(
+                int(round(self.slice_lower_slider.get())),
+                int(round(self.slice_upper_slider.get())),
+            ),
+            step_name="intensity slice",
+        ))
+        self.bit_plane_slider = self._slider(slicing, "bit_plane", "Bit plane", 0, 7, 7, 7)
+        self._button(slicing, "Extract bit plane", lambda: self._apply(
+            "slicing", "extract_bit_plane", int(round(self.bit_plane_slider.get())), step_name="extract bit plane"
+        ))
+        self._button(slicing, "Reconstruct from planes", lambda: self._apply(
+            "slicing", "reconstruct_from_planes", [int(round(self.bit_plane_slider.get()))],
+            step_name="reconstruct from planes"
+        ))
+        self._button(slicing, "Otsu threshold", lambda: self._apply(
+            "slicing", "otsu_threshold", step_name="Otsu threshold"
+        ))
+        self._button(slicing, "Adaptive threshold", lambda: self._apply(
+            "slicing", "adaptive_threshold", step_name="adaptive threshold"
         ))
 
     def _build_histogram_tab(self) -> None:
@@ -134,6 +162,15 @@ class ControlPanel(ctk.CTkFrame):
         self._button(frame, "High-boost", lambda: self._apply(
             "sharpening", "high_boost_filtering", self.high_boost_slider.get(), step_name="high-boost"
         ))
+        self._button(frame, "Laplacian sharpening", lambda: self._apply(
+            "sharpening", "laplacian_sharpening", step_name="Laplacian sharpening"
+        ))
+        self._button(frame, "Sobel sharpening", lambda: self._apply(
+            "sharpening", "sobel_sharpening", step_name="Sobel sharpening"
+        ))
+        self._button(frame, "Prewitt sharpening", lambda: self._apply(
+            "sharpening", "prewitt_sharpening", step_name="Prewitt sharpening"
+        ))
 
     def _build_noise_tab(self) -> None:
         tab = self.tabs.tab("Noise")
@@ -141,6 +178,12 @@ class ControlPanel(ctk.CTkFrame):
         self.noise_amount_slider = self._slider(frame, "noise_amount", "Amount", 0.01, 0.50, 0.10)
         self._button(frame, "Salt & pepper noise", lambda: self._apply(
             "noise", "add_salt_pepper_noise", amount=self.noise_amount_slider.get(), step_name="salt & pepper noise"
+        ))
+        self._button(frame, "Gaussian noise", lambda: self._apply(
+            "noise", "add_gaussian_noise", step_name="Gaussian noise"
+        ))
+        self._button(frame, "Speckle noise", lambda: self._apply(
+            "noise", "add_speckle_noise", step_name="speckle noise"
         ))
         self._button(frame, "Bilateral filter", lambda: self._apply(
             "noise", "bilateral_filter", step_name="bilateral filter"
