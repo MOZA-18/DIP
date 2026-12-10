@@ -182,7 +182,7 @@ Each team member should fill in their name and role number below:
 | Role Number | Role | Member Name |
 | :---: | :--- | :--- |
 | **1** | Team Lead & System Architect | Moaz Waleed  |
-| **2** | Main Window & Canvas Developer | |
+| **2** | Main Window & Canvas Developer | Mohamed Salem |
 | **3** | Controls & Histogram UI Developer | Mohanad Galmad |
 | **4** | Point Processing I (Intensity) | Omar Mohamed |
 | **5** | Point Processing II (Slicing) | |
