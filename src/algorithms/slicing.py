@@ -36,6 +36,8 @@ def _validate_image(image: np.ndarray) -> None:
         raise TypeError("image must be a NumPy array")
     if image.dtype != np.uint8:
         raise ValueError("image must have dtype uint8")
+    if image.size == 0:
+        raise ValueError("image cannot be empty")
     if image.ndim == 2:
         return
     if image.ndim == 3 and image.shape[2] == 3:
@@ -99,7 +101,7 @@ def extract_bit_plane(image: np.ndarray, plane: int) -> np.ndarray:
     _validate_image(image)
     plane = _validate_plane(plane)
     # Shift bit k to LSB, isolate with & 1, scale 0/1 -> 0/255 for display
-    return (((image >> plane) & 1) * 255).astype(np.uint8)
+    return _mask_to_binary(((image >> plane) & 1) == 1, image.shape)
 
 
 def reconstruct_from_planes(image: np.ndarray, planes: Iterable[int]) -> np.ndarray:
