@@ -180,7 +180,7 @@ Each team member should fill in their name and role number below:
 | **3** | Controls & Histogram UI Developer | Mohanad Galmad |
 | **4** | Point Processing I (Intensity) | Omar Mohamed |
 | **5** | Point Processing II (Slicing) | |
-| **6** | Histogram Processing | |
+| **6** | Histogram Processing | mohamed ibrahim abdelkareem kilany |
 | **7** | Spatial Smoothing Filters | |
 | **8** | Spatial Sharpening & Edges | |
 | **9** | Noise & Edge-Preserving Denoising | |
