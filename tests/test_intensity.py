@@ -246,3 +246,39 @@ def test_does_not_mutate_rgb_input(rgb_image):
     intensity.log_transform(rgb_image)
     intensity.contrast_stretching(rgb_image)
     np.testing.assert_array_equal(rgb_image, before)
+
+
+# ---------------------------------------------------------------------------
+# Direct tests for the public helper functions
+# ---------------------------------------------------------------------------
+
+
+def test_apply_to_luminance_custom_transform_on_grayscale():
+    image = np.array([[0, 10, 200]], dtype=np.uint8)
+    result = intensity.apply_to_luminance(image, lambda values: values * 2)
+    np.testing.assert_array_equal(result, np.array([[0, 20, 255]], dtype=np.uint8))
+
+
+def test_apply_to_luminance_custom_transform_on_neutral_rgb():
+    image = np.full((2, 3, 3), 50, dtype=np.uint8)
+    result = intensity.apply_to_luminance(image, lambda values: values + 25)
+    np.testing.assert_array_equal(result, np.full((2, 3, 3), 75, dtype=np.uint8))
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (0, True),
+        (1.5, True),
+        (np.float32(2.5), True),
+        (np.int64(3), True),
+        (True, False),
+        (np.bool_(False), False),
+        (np.nan, False),
+        (np.inf, False),
+        ("1", False),
+        (None, False),
+    ],
+)
+def test_is_valid_number(value, expected):
+    assert bool(intensity.is_valid_number(value)) is expected

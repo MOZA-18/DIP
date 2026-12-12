@@ -1,46 +1,50 @@
 # Integration Report — DIP Project (Module 10)
 
-**Date:** 2026-12-06  
-**Branch:** `qa/module-10`  
-**Scope:** only integration paths that actually exist after merging `origin/dev`
-into the QA branch.
+**Date:** 2026-12-12
+**Branch:** `feat/member10-qa`
+**Scope:** integration paths that exist in the current working tree.
 
 ---
 
-## 1. Implemented integration map
+## 1. Integration map
 
 ```text
-                    ┌─────────────────────────────┐
-                    │  src/gui/app.py             │
-                    │  DIPStudioApp               │
-                    │  Open / Save / Reset /      │
-                    │  Undo / Redo / Theme        │
-                    └──────────┬──────────────────┘
+                    ┌─────────────────────────────────────┐
+                    │  src/gui/app.py                     │
+                    │  DIPStudioApp                       │
+                    │  Open / Save / Reset / Undo / Redo  │
+                    │  Theme / apply_operation adapter     │
+                    └──────────┬──────────────────────────┘
                                │
-             ┌─────────────────┼──────────────────┐
-             │                 │                  │
-             ▼                 ▼                  ▼
-   ┌──────────────────┐ ┌───────────────┐ ┌──────────────────┐
-   │ src/core/        │ │ ImageViewer   │ │ placeholders     │
-   │ image_io.py      │ │ (render/zoom) │ │ control/histogram│
-   └────────┬─────────┘ └───────┬───────┘ │ (NOT IMPLEMENTED)│
-            │                   │         └──────────────────┘
-            ▼                   │
-   ┌──────────────────┐         │
-   │ ImagePipeline    │◄────────┘
-   │ apply/undo/redo  │
-   └────────┬─────────┘
-            │
-     ┌──────┴───────────────┐
-     ▼                      ▼
-┌──────────────┐    ┌──────────────┐
-│ intensity.py │    │ slicing.py   │
-│ (implemented)│    │ (implemented)│
-└──────────────┘    └──────────────┘
-
-Empty modules (no integration): histogram.py, smoothing.py, sharpening.py,
-noise.py, control_panel.py, histogram_panel.py.
+        ┌──────────────────────┼───────────────────────────┐
+        │                      │                           │
+        ▼                      ▼                           ▼
+┌──────────────────┐  ┌───────────────────┐   ┌──────────────────────┐
+│ src/core/        │  │ ImageViewer       │   │ ControlPanel         │
+│ image_io.py      │  │ render/clear/zoom │   │ 5 tabs + Apply       │
+└────────┬─────────┘  └─────────┬─────────┘   └──────────┬───────────┘
+         │                      │                        │
+         ▼                      │                        ▼
+┌──────────────────┐            │              ┌──────────────────────┐
+│ ImagePipeline    │◄───────────┘              │ HistogramPanel       │
+│ load/apply/undo/ │                           │ live before/after    │
+│ redo/reset       │                           └──────────────────────┘
+└────────┬─────────┘
+         │
+   ┌─────┴───────────────────────────────────────────────────────────┐
+   │                       │            │            │              │
+   ▼                       ▼            ▼            ▼              ▼
+┌───────────┐  ┌──────────────┐  ┌───────────┐  ┌───────────┐  ┌─────────┐
+│ intensity │  │ slicing      │  │ histogram │  │ smoothing │  │ noise   │
+└───────────┘  └──────────────┘  └───────────┘  └───────────┘  └─────────┘
+                                                   │
+                                                   ▼
+                                            ┌───────────┐
+                                            │ sharpening│
+                                            └───────────┘
 ```
+
+All modules in the diagram are implemented in the working tree.
 
 ---
 
@@ -58,66 +62,81 @@ noise.py, control_panel.py, histogram_panel.py.
 5. Save the result.
 6. Reload and compare.
 
-**Expected/actual:** reloaded array equals the processed array exactly; equals
+**Expected/actual:** reloaded array equals the processed array exactly and equals
 `intensity.negative(original)`. **PASSED.**
 
 **Contract verified:** RGB channel order is consistent across save/load; the
 pipeline does not mutate the loaded source; output is `uint8` and same shape.
 
-### 2.2 Pipeline → intensity/slicing chaining
+### 2.2 Pipeline → all six algorithm modules
 
 **Tests:**
 * `test_pipeline_with_intensity_negative_and_undo`
 * `test_pipeline_with_slicing_threshold_and_undo`
 * `test_pipeline_chains_three_implemented_operations`
-* `test_pipeline_preserves_rgb_shape_through_intensity_and_slicing`
+* `test_pipeline_chains_all_implemented_modules`
+* `test_pipeline_preserves_rgb_shape_through_new_modules`
 
 **Verified:**
-* `gamma → global_threshold → negative` executes in order, records
-  `["gamma", "threshold", "negative"]`, and undoes back to the original.
-* Ten implemented operations in sequence preserve `(H, W, 3)` and `uint8`.
-* Each operation is applied to a copy; caller arrays remain unchanged.
+* `gamma → global_threshold → negative` executes in order, records the step
+  names, and undoes back to the original.
+* A chain that includes intensity, slicing, histogram, smoothing, sharpening and
+  noise executes in order and preserves shape/dtype.
+* Every operation is applied to a copy; caller arrays remain unchanged.
 
 **PASSED.**
 
-### 2.3 GUI → pipeline → algorithms → viewer/status
+### 2.3 GUI → pipeline → algorithms → viewer / histograms / status
 
 **Tests:**
 * `tests/test_gui.py::test_apply_operation_undo_redo`
 * `tests/test_gui.py::test_apply_slicing_operation_through_pipeline`
+* `tests/test_gui_panels.py::test_control_panel_applies_intensity_through_pipeline`
+* `tests/test_gui_panels.py::test_control_panel_applies_smoothing_with_selected_kernel`
+* `tests/test_gui_panels.py::test_control_panel_applies_histogram_equalization`
+* `tests/test_gui_panels.py::test_histogram_panel_updates_after_pipeline_operation`
 * `tests/test_integration.py::test_gui_adapter_chains_real_algorithms`
-* `tests/test_gui.py::test_open_image_loads_real_file`
-* `tests/test_gui.py::test_save_image_writes_processed_array`
 
 **Verified:**
 * `DIPStudioApp.open_image` loads a real PNG and populates the pipeline and both
   viewer panels.
-* `DIPStudioApp.apply_operation` runs a real algorithm through `ImagePipeline`,
-  updates the viewer/status bar, and enables Undo.
+* The control panel’s Apply buttons route the selected algorithm and parameters
+  through `DIPStudioApp.apply_operation` → `ImagePipeline.apply`.
+* After an apply, the viewer, status bar and both histograms refresh.
 * Undo/redo restores exact arrays and history.
 * Save writes the current processed array; reload matches.
 * Reset restores the original and clears history.
 
 **PASSED.**
 
-### 2.4 Application startup and shutdown
+### 2.4 Control-panel failure handling
+
+**Test:**
+`test_control_panel_invalid_operation_does_not_change_pipeline`
+
+**Verified:** an invalid operation raises in the panel callback path but leaves
+the pipeline image and history unchanged.
+
+**PASSED.**
+
+### 2.5 Application startup and shutdown
 
 **Test:** `tests/test_integration.py::test_application_mainloop_startup_and_clean_shutdown`
 
 A subprocess creates a real `DIPStudioApp`, enters `mainloop()`, schedules
-`destroy()` after 300 ms, exits with code 0 and prints `STARTUP_OK`.
+`destroy()`, exits with code 0 and prints `STARTUP_OK`.
 
 **PASSED.**
 
-### 2.5 Error handling across boundaries
+### 2.6 Error handling across boundaries
 
 **Tests:**
-* `test_open_invalid_image_reports_error` — missing file → `ValueError` caught
-  by the GUI, error dialog, no pipeline state.
+* `test_open_invalid_image_reports_error` — missing file → `ValueError` caught by
+  the GUI, error dialog, no pipeline state.
 * `test_save_to_missing_directory_raises_os_error` — `cv2.imwrite` failure →
   `OSError`.
-* `test_pipeline_rejects_shape_changing_algorithm` — algorithm shape change is
-  rejected before the pipeline state is committed.
+* `test_pipeline_rejects_shape_changing_algorithm` — shape change rejected
+  before state is committed.
 * `test_apply_exception_leaves_state_unchanged` — algorithm exception leaves
   image/history intact.
 
@@ -129,8 +148,8 @@ A subprocess creates a real `DIPStudioApp`, enters `mainloop()`, schedules
 
 | Contract | Evidence |
 |---|---|
-| Algorithm input is `np.ndarray` `uint8`, shape `(H,W)` or `(H,W,3)` | Validation tests in intensity/slicing |
-| Algorithm output has the same shape and `uint8` dtype | Shape/dtype tests + integration chain |
+| Algorithm input is `np.ndarray` `uint8`, shape `(H,W)` or `(H,W,3)` | Validation tests in every module |
+| Algorithm output has the same shape and `uint8` dtype | Shape/dtype tests + integration chains |
 | Algorithms do not mutate inputs | `test_all_implemented_algorithms_do_not_mutate_inputs` |
 | Pipeline rejects non-array results | `test_apply_rejects_non_ndarray_without_changing_state` |
 | Pipeline rejects shape changes | `test_apply_rejects_shape_change_without_changing_state` |
@@ -138,24 +157,23 @@ A subprocess creates a real `DIPStudioApp`, enters `mainloop()`, schedules
 | Undo/redo history is consistent | `test_undo_redo_sequence`, `test_new_apply_after_undo_clears_redo` |
 | `image_io` uses RGB externally, BGR for OpenCV files | `test_save_converts_rgb_to_opencv_bgr`, `test_load_converts_bgr_file_to_rgb` |
 | GUI adapter uses the same pipeline | `test_apply_operation_undo_redo`, `test_gui_adapter_chains_real_algorithms` |
+| Control panel only delegates; no algorithm code in the UI | `src/gui/control_panel.py` imports algorithms lazily and calls `apply_operation` |
+| Histogram panel uses BT.601 rounded luminance | `test_histogram_panel_luminance_matches_bt601_rounding` |
 
 ---
 
-## 4. Blocked / unavailable integration paths
+## 4. Unavailable / partially integrated paths
 
-| Path | Blocking component | Status |
+| Path | Status | Note |
 |---|---|---|
-| GUI sliders → intensity/slicing | `control_panel.py` 0 bytes | BLOCKED |
-| GUI tabs/apply buttons → pipeline | `control_panel.py` 0 bytes | BLOCKED |
-| Live before/after histograms | `histogram_panel.py` 0 bytes | BLOCKED |
-| Histogram equalization/matching/CLAHE → GUI | `histogram.py` 0 bytes | NOT IMPLEMENTED |
-| Smoothing filters → GUI | `smoothing.py` 0 bytes | NOT IMPLEMENTED |
-| Sharpening → GUI | `sharpening.py` 0 bytes | NOT IMPLEMENTED |
-| Noise/denoising → GUI | `noise.py` 0 bytes | NOT IMPLEMENTED |
-| Full end-to-end GUI demo with parameter sliders | Member 3 + Modules 6–9 | BLOCKED |
+| Histogram matching / CLAHE on the Histogram tab | PARTIAL | Algorithms work and are tested; the tab exposes global equalization only |
+| Zoom above 100% rendering | DEFECT | BUG-04; label changes but image does not enlarge |
+| 16-bit file input through the GUI | NOT SUPPORTED | BUG-05; loader truncates modulo 256 |
+| 4-channel save through the public API | NOT SUPPORTED | BUG-11 |
+| Exact OpenCV bilateral numerics | NOT CLAIMED | Property-based tests only |
 
-No fake control panel or hardcoded outputs were created to make these paths
-appear functional.
+No fake control panel, hardcoded result or precomputed histogram is used to make
+a path appear functional.
 
 ---
 
@@ -163,33 +181,27 @@ appear functional.
 
 ### 5.1 Fixed: viewer clear/render Tk image error (BUG-03)
 
-**Symptom:** render an image, call `clear()`, render again →
-`TclError: image "pyimage1" doesn't exist`.
-
-**Cause:** `ImageViewer._render_images` released the `CTkImage` before the
-underlying `tkinter.Label` stopped referencing its `PhotoImage`.
-`CTkLabel.configure(image=None)` updates the CTk wrapper but not the underlying
-Tk label image option.
-
-**Fix (QA, minimal):**
-* clear the underlying label image explicitly before dropping the `CTkImage`;
-* keep the old `CTkImage` alive until the label has switched to the new one.
-
-**Regression test:** `test_viewer_can_render_clear_and_render_again` (three
-cycles). **PASSED.**
+Render → `clear()` → render raised
+`TclError: image "pyimage1" doesn't exist`. Fixed in `ImageViewer._render_images`
+by clearing the underlying Tk label image and keeping the old `CTkImage` alive
+until the label switches. Regression test
+`test_viewer_can_render_clear_and_render_again` passes three cycles.
 
 ### 5.2 Open: zoom above 100% (BUG-04)
 
-`to_ctk_image` caps scale at 1.0, so the viewer's 1.25×–4× zoom range does not
-enlarge the image. Documented as xfail; not fixed because the correct product
-behaviour (upscale on explicit zoom vs. never upscale) belongs to Member 2.
+`to_ctk_image` caps scale at 1.0, so the viewer’s 1.25×–4× zoom range does not
+enlarge the image. Documented as a strict xfail.
 
 ### 5.3 Open: RGB gamut clipping (BUG-06)
 
-The integration path “intensity transform → RGB output” is correct for neutral
-pixels but not an exact luminance inversion for saturated primaries because the
-YCrCb→RGB conversion clips out-of-gamut channels. This is a mathematical/design
-limitation, documented in `docs/math/`.
+The path “intensity transform → RGB output” is correct for neutral pixels but is
+not an exact luminance inversion for saturated primaries because YCrCb→RGB
+clipping changes the actual luminance. Documented in `docs/math/`.
+
+### 5.4 Open: CLAHE on uniform regions (BUG-13)
+
+CLAHE can blow a constant region to 255. The algorithm-level test is a strict
+xfail; the GUI path therefore inherits the defect.
 
 ---
 
@@ -202,15 +214,18 @@ limitation, documented in `docs/math/`.
 | RGB→BGR file convention | Verified with OpenCV |
 | Pipeline original vs current | Independent copies; undo restores exact arrays |
 | History ordering | Matches application order; undo/redo consistent |
-| Shape/dtype across 10-operation chain | Preserved |
+| Shape/dtype across all-module chain | Preserved |
+| Histogram panel luminance | Matches `rint(0.299R + 0.587G + 0.114B)` |
+| Control-panel parameter forwarding | Kernel/amount/region values reach the algorithm |
 
 ---
 
 ## 7. Integration conclusion
 
-The implemented core, intensity, slicing, I/O and GUI shell integrate correctly
-for the tested paths. The application is **not** a complete DIP studio: the
-controls/histogram UI and four algorithm modules are missing, so the GUI cannot
-invoke any algorithm without Member 3's work. The demo therefore uses the real
-pipeline programmatically and demonstrates the GUI shell separately, without
-pretending the missing controls exist.
+Every implemented module integrates with the pipeline and with the GUI. The
+end-to-end workflow — open a file, adjust controls, apply any of the six
+algorithm families, see the viewer and histograms update, undo/redo, save — is
+exercised by the automated tests. The known integration defects (BUG-04,
+BUG-13) are isolated rendering/algorithm edge cases and are documented rather
+than hidden. Integration coverage is **11 dedicated tests plus the GUI and panel
+tests**, all executed successfully in this cycle.

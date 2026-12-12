@@ -1,12 +1,17 @@
 # Bug Report — DIP Project (Module 10)
 
-**Date:** 2026-12-06  
-**Branch:** `qa/module-10`  
+**Date:** 2026-12-12
+**Branch under test:** `feat/member10-qa`
+**Working tree:** current repository state (all six algorithm modules and both
+Member 3 GUI panels are implemented)
 **Severity:** Critical / High / Medium / Low / Info
 
-Bugs are reported with actual reproduction evidence. Bugs owned by other
-modules are documented and, where necessary and minimal, fixed by QA with the
-fix clearly marked. No large refactoring was performed.
+Every defect below was reproduced against the current working tree. Defects
+owned by other members that are already fixed in this tree are marked
+**RESOLVED**; defects that still reproduce are marked **OPEN** with a
+reproduction and an owning module. No defect is fixed in another member's code
+by this audit (except the historical QA viewer fix recorded as BUG-03, which is
+already present).
 
 ---
 
@@ -14,230 +19,186 @@ fix clearly marked. No large refactoring was performed.
 
 | ID | Severity | Module | Title | Status |
 |---|---|---|---|---|
-| BUG-01 | High | Member 3 | Control panel and histogram panel are empty; algorithms unreachable from GUI | OPEN (not implemented) |
-| BUG-02 | High | Process / integration | `main` lacks the implemented algorithms; README claims they exist | OPEN (merge/document) |
-| BUG-03 | Medium | Member 2 | Viewer crashes on the second render after `clear()` | **FIXED by QA** |
-| BUG-04 | Medium | Member 2 | Zoom above 100% cannot enlarge the image | OPEN |
+| BUG-01 | High | Member 3 | Control and histogram panels were empty | **RESOLVED** (implemented) |
+| BUG-02 | High | Process | `main` lacked the algorithm modules | **RESOLVED** (implemented in tree) |
+| BUG-03 | Medium | Member 2 | Viewer crashed on second render after `clear()` | **FIXED by QA** |
+| BUG-04 | Medium | Member 2 / 1 | Zoom above 100% cannot enlarge the image | OPEN (strict xfail) |
 | BUG-05 | Medium | Member 1 | 16-bit images are silently truncated modulo 256 | OPEN |
-| BUG-06 | Medium | Member 4 | RGB negative/gamma/log clip saturated colours; not an exact luminance complement | OPEN (design limitation) |
-| BUG-07 | Low | Member 5 | Empty-image validation is inconsistent; Otsu divide warning | OPEN |
+| BUG-06 | Medium | Member 4 | RGB intensity transforms clip saturated colours | OPEN (design limitation) |
+| BUG-07 | Low | Member 5 | Empty-image validation was inconsistent | **RESOLVED** |
 | BUG-08 | Low | Member 5 | Otsu on a uniform non-zero image returns all white | OPEN (undefined case) |
-| BUG-09 | Low | Member 4 | Results are truncated, not rounded, when cast to `uint8` | OPEN (precision) |
+| BUG-09 | Low | Member 4 | Results are truncated, not rounded, on `uint8` cast | OPEN (precision) |
 | BUG-10 | Low | Member 1 | `get_image_info` labels any non-1-channel 3-D array as RGB | OPEN |
 | BUG-11 | Low | Member 1 | `save_image` has no explicit 4-channel handling | OPEN |
-| BUG-12 | Info | Process | Original `tests/test_algorithms.py` was empty; README claimed a full suite | **FIXED by QA** |
+| BUG-12 | Info | Process | Original `tests/test_algorithms.py` was empty | **RESOLVED** (suite added) |
+| BUG-13 | Medium | Member 6 | CLAHE maps a constant image to an extreme value | OPEN (strict xfail) |
+| BUG-14 | Low | Member 8 | Unsharp masking can lose one grey level on a constant image | OPEN |
+| BUG-15 | Low | Member 7 | Float `kernel_size` raises a raw `TypeError` | OPEN |
+
+Automated status: **824 passed, 2 xfailed, 0 failed, 0 skipped**. The two xfails
+are BUG-04 and BUG-13, both `strict=True`.
 
 ---
 
-## BUG-01 — Control panel and histogram panel are empty
+## BUG-01 — Control panel and histogram panel were empty (RESOLVED)
 
-**Severity:** High  
-**Owner:** Member 3  
-**Files:** `src/gui/control_panel.py`, `src/gui/histogram_panel.py`  
-**Functions:** none (files are 0 bytes)
+**Severity:** High
+**Owner:** Member 3
+**Files:** `src/gui/control_panel.py`, `src/gui/histogram_panel.py`
 
-**Expected:** The main window provides tabs for Point, Histogram, Smoothing,
-Sharpening and Noise, with sliders/dropdowns and Apply buttons, plus live
-before/after histograms. Applying a control calls
-`DIPStudioApp.apply_operation(...)`.
+**Original report (2026-12-06):** both files were 0 bytes; the main window showed
+“Member 3 controls mount here” and “Member 3 histograms mount here”, and no
+algorithm could be invoked from the GUI.
 
-**Actual:** Both files are 0 bytes. `DIPStudioApp` shows placeholder labels:
-“Member 3 controls mount here” and “Member 3 histograms mount here”. No
-algorithm can be invoked from the GUI.
+**Current verified state:** both panels are implemented and mounted by
+`DIPStudioApp` (`src/gui/app.py:108–112`):
 
-**Reproduction:**
-1. `python main.py`
-2. Open an image.
-3. Look at the left/right panels: only placeholders; no controls.
+* `ControlPanel` builds **five** tabs: Point, Histogram, Smoothing, Sharpening,
+  Noise. Each tab has parameters and Apply buttons routed through
+  `DIPStudioApp.apply_operation`.
+* `HistogramPanel` renders before/after luminance histograms with BT.601
+  rounding and a “No image” empty state.
 
-**Impact:** The application cannot demonstrate any DIP algorithm through its
-GUI. This blocks the full end-to-end workflow and the live histogram feature.
+**Evidence:** `tests/test_gui_panels.py` (10 cases) passes, including
+`test_control_panel_has_all_documented_tabs`,
+`test_control_panel_applies_intensity_through_pipeline`,
+`test_control_panel_applies_smoothing_with_selected_kernel`,
+`test_control_panel_applies_histogram_equalization`, and
+`test_histogram_panel_draws_original_and_processed`.
 
-**Suggested fix:** Implement `ControlPanel` and `HistogramPanel`, then call
-`app.mount_control_panel(panel)` / `app.mount_histogram_panel(panel)`. Wire each
-Apply action to `app.apply_operation(func, ...)`. Use the existing pipeline and
-viewer; no core changes needed.
-
-**QA action:** None; documented as NOT IMPLEMENTED/BLOCKED. No fake controls were
-created.
+**Status: RESOLVED.** The histogram tab exposes global equalization only;
+matching and CLAHE are available at the algorithm level but not on that tab.
+This is a control-surface choice, not a missing algorithm.
 
 ---
 
-## BUG-02 — `main` lacks implemented algorithms; README overstates completeness
+## BUG-02 — `main` lacked the implemented algorithms (RESOLVED in tree)
 
-**Severity:** High (process/integration risk)  
-**Owner:** Team lead / integration  
-**Files:** `src/algorithms/intensity.py`, `src/algorithms/slicing.py`,
-`README.md`
+**Severity:** High (process/integration risk)
+**Owner:** Team lead / integration
+**Files:** `src/algorithms/*`, `README.md`
 
-**Expected:** The default branch contains the algorithm work that the README
-describes, or the README clearly marks it as pending.
+**Original report (2026-12-06):** on `main`, the algorithm files were 0 bytes
+while the README described them as part of the project.
 
-**Actual:** On `main` (`9ef7f04`), `intensity.py`, `slicing.py`,
-`histogram.py`, `smoothing.py`, `sharpening.py` and `noise.py` are all 0-byte
-files. `origin/dev` (`e87194e`) contains real `intensity.py` and `slicing.py`
-implementations plus slicing math docs. The README describes all modules as
-part of the project and says `tests/test_algorithms.py` verifies every module.
+**Current verified state:** all six modules are implemented and exercised in the
+current working tree: `intensity.py`, `slicing.py`, `histogram.py`,
+`smoothing.py`, `sharpening.py`, `noise.py`. The suite collects 826 cases and
+executes all of them.
 
-**Reproduction:**
-```bash
-git show main:src/algorithms/intensity.py      # empty
-git show origin/dev:src/algorithms/intensity.py  # implementation
-git diff --stat main origin/dev
-```
-Output includes:
-```text
- src/algorithms/intensity.py | 165 +++++++++++++++++++++
- src/algorithms/slicing.py   | 211 +++++++++++++++++++++++++++++
- docs/math_formulas.md       | 166 +++++++++++++++++++++++++
-```
-
-**Impact:** Anyone testing `main` sees a GUI shell with no algorithms and may
-incorrectly report the project as empty. Conversely, the README may lead a
-reviewer to believe all modules are complete.
-
-**Suggested fix:** Review and merge `origin/dev` into `main` (QA already merged
-it into `qa/module-10` for testing), then update the README status table to mark
-Histogram/Smoothing/Sharpening/Noise and the control/histogram panels as
-pending.
-
-**QA action:** Created `qa/module-10` and merged `origin/dev`; did not modify
-`main` or `origin/dev`.
+**Status: RESOLVED for the working tree under test.** Whether the team merges
+this tree into `main` is a process decision outside Module 10's scope. Module 10
+did not modify `main`, `README.md` or any algorithm module.
 
 ---
 
-## BUG-03 — Viewer crashes on the second render after `clear()` (FIXED)
+## BUG-03 — Viewer crashes on the second render after `clear()` (FIXED by QA)
 
-**Severity:** Medium  
-**Owner:** Member 2  
-**File:** `src/gui/image_viewer.py`, `ImageViewer._render_images`  
-**Status:** **FIXED by QA**, regression test added.
+**Severity:** Medium
+**Owner:** Member 2
+**File:** `src/gui/image_viewer.py`, `ImageViewer._render_images`
+**Status:** **FIXED by QA**, regression test present.
 
-**Expected:** Rendering an image, clearing the viewer, and rendering another
-image works repeatedly.
+**Symptom (before fix):**
 
-**Actual (before fix):**
 ```text
 _tkinter.TclError: image "pyimage1" doesn't exist
 ```
-Reproduction:
-```python
-import numpy as np
-from src.gui.app import DIPStudioApp
-app = DIPStudioApp(); app.withdraw(); app.update()
-img = np.zeros((10, 10, 3), dtype=np.uint8)
-app.viewer.set_images(img, img); app.update()
-app.viewer.clear(); app.update()
-app.viewer.set_images(img, img); app.update()   # TclError before fix
-```
 
-**Root cause:** `CTkLabel.configure(image=None)` updates the CTk wrapper but
-does not clear the underlying `tkinter.Label` `-image` option. The old
-`CTkImage` (and its `PhotoImage`) was released before the label stopped
-referencing it, so the next render referenced a deleted Tk image.
+**Root cause:** `CTkLabel.configure(image=None)` updates the CTk wrapper but does
+not clear the underlying `tkinter.Label` `-image` option. The old `CTkImage`
+(and its `PhotoImage`) was released before the label stopped referencing it.
 
-**Fix applied:**
-* clear the underlying label image explicitly:
-  `label._label.configure(image="")`;
-* then configure the CTk label and release the old `CTkImage`;
-* on the non-empty path, keep the previous `CTkImage` alive until the label has
-  switched to the new one.
-
-Public interfaces unchanged. The fix is at `src/gui/image_viewer.py:115–123`
-(clear path) and `src/gui/image_viewer.py:132–134` (keep-alive on the render
-path).
+**Fix (already in tree):** clear the underlying label image explicitly, keep the
+previous `CTkImage` alive until the label has switched, then release it.
 
 **Regression test:** `tests/test_gui.py::test_viewer_can_render_clear_and_render_again`
-(three render/clear cycles) — PASSED.
-
-**Recommendation:** Member 2 should review the use of the private `_label`
-attribute; a public “clear image” helper in CustomTkinter is not available in
-6.0.0.
+— PASSED (three render/clear cycles).
 
 ---
 
 ## BUG-04 — Zoom above 100% cannot enlarge the image
 
-**Severity:** Medium  
-**Owner:** Member 2 (viewer) / Member 1 (`to_ctk_image`)  
-**Files:** `src/gui/image_viewer.py`, `src/core/image_io.py::to_ctk_image`  
-**Status:** OPEN; automated xfail.
+**Severity:** Medium
+**Owner:** Member 2 (viewer) / Member 1 (`to_ctk_image`)
+**Files:** `src/gui/image_viewer.py`, `src/core/image_io.py::to_ctk_image`
+**Status:** OPEN; automated strict xfail.
 
 **Expected:** `ImageViewer` advertises `MIN_ZOOM=0.2`, `MAX_ZOOM=4.0`; pressing
 `+` above 100% should enlarge the displayed image.
 
-**Actual:** `to_ctk_image` computes
-`scale = min(max_w/w, max_h/h, 1.0)`, so it never upscales. The zoom label
-changes to 125%–400%, but the rendered image stays at its native size.
+**Actual:** `to_ctk_image` computes `scale = min(max_w/w, max_h/h, 1.0)`, so it
+never upscales. The zoom label changes to 125%–400%, but the rendered image
+stays at its native size.
 
 **Reproduction:**
+
 ```python
 import numpy as np
 from src.gui.app import DIPStudioApp
+
 app = DIPStudioApp(); app.withdraw(); app.update()
 img = np.zeros((40, 40, 3), np.uint8)
 app.viewer.set_images(img, img); app.update()
 before = app.viewer._ctk_images[0]._size
 app.viewer.zoom_in(); app.update()
-print(before, app.viewer._ctk_images[0]._size)  # (40,40) (40,40)
+print(before, app.viewer._ctk_images[0]._size)   # (40, 40) (40, 40)
 ```
 
 **Test:** `tests/test_gui.py::test_viewer_zoom_above_100_percent_enlarges_image`
-is marked `xfail(strict=True)`.
+is `xfail(strict=True)`; it is the only GUI xfail.
 
-**Suggested fix:** Allow upscaling when `_fit_to_screen` is false and the user
-has explicitly zoomed; keep the 1.0 cap only for fit-to-screen. Alternatively
-add an `allow_upscale` parameter to `to_ctk_image` and pass
-`allow_upscale=not self._fit_to_screen`.
+**Suggested fix:** allow upscaling when fit-to-screen is off and the user has
+explicitly zoomed; keep the `1.0` cap only for fit-to-screen.
 
 ---
 
 ## BUG-05 — 16-bit images are silently truncated modulo 256
 
-**Severity:** Medium  
-**Owner:** Member 1  
+**Severity:** Medium
+**Owner:** Member 1
 **File:** `src/core/image_io.py::load_image`
 
-**Expected:** A safe loader should either scale 16-bit data to 8-bit or reject
+**Expected:** A safe loader should scale 16-bit data to 8-bit or reject an
 unsupported bit depth with a clear error.
 
 **Actual:** `img.astype(np.uint8)` wraps values modulo 256. Example:
 `[0, 256, 65535]` (uint16) loads as `[0, 0, 255]`; 256 becomes 0 instead of 1.
 
 **Reproduction:**
+
 ```python
 from PIL import Image
 import numpy as np
 from src.core import image_io
+
 arr = np.array([[0, 256, 65535]], dtype=np.uint16)
 Image.fromarray(arr).save("i16.png")
-print(image_io.load_image("i16.png"))  # [[0 0 255]]
+print(image_io.load_image("i16.png"))   # [[0 0 255]]
 ```
 
-**Impact:** 16-bit PNG/TIFF images are silently corrupted. The README's algorithm
-contract is 8-bit, but the loader does not document or enforce that scope.
+**Impact:** 16-bit PNG/TIFF images are silently corrupted. The project contract
+is 8-bit, but the loader does not document or enforce that scope.
 
-**Suggested fix:** Inspect `img.dtype`; if not `uint8`, either:
-* scale: `cv2.convertScaleAbs(img, alpha=255.0/img.max())` (or a documented
-  bit-depth conversion), or
-* raise `ValueError("Only 8-bit images are supported")`.
-Document the choice in `load_image`.
+**Suggested fix:** inspect `img.dtype`; if not `uint8`, either scale with a
+documented bit-depth conversion or raise `ValueError("Only 8-bit images are
+supported")`.
 
 ---
 
 ## BUG-06 — RGB intensity transforms clip saturated colours
 
-**Severity:** Medium (mathematical/design limitation)  
-**Owner:** Member 4  
+**Severity:** Medium (mathematical/design limitation)
+**Owner:** Member 4
 **File:** `src/algorithms/intensity.py::apply_to_luminance`
 
-**Expected (if “negative” is interpreted as a photographic negative):**
-`s = 255 - r` independently for R, G and B, or a luminance inversion that
-preserves `Y_out = 255 - Y_in`.
+**Expected (if “negative” means a photographic negative):** `255 - r`
+independently per channel, or a luminance inversion that preserves
+`Y_out = 255 - Y_in`.
 
-**Actual:** The function converts RGB→YCrCb, applies the transform to Y, and
-converts back. For saturated colours, the reconstructed RGB values are clipped
-to [0,255], so `Y_out ≠ 255 - Y_in`.
+**Actual:** RGB is converted to YCrCb, the transform is applied to Y, and the
+result is converted back. For saturated colours the reconstructed channels are
+clipped to `[0,255]`, so `Y_out ≠ 255 - Y_in`.
 
 Actual examples:
 
@@ -248,48 +209,37 @@ Actual examples:
 | (0,0,255) | 29.070 | (197,197,255) | 203.612 | 232.682 |
 | (128,128,128) | 128.000 | (127,127,127) | 127.000 | 255.000 |
 
-**Impact:** The output is not the colour complement for saturated images; the
-name “negative” can mislead users. Neutral pixels behave correctly.
+**Impact:** The output is not the colour complement for saturated images; neutral
+pixels behave correctly within rounding.
 
-**Suggested fix:** Decide and document the intended semantics:
-* luminance-only inversion (current) — document the gamut limitation, or
-* per-channel negative — apply `255 - image` to all channels, which is exact but
-  changes hue behaviour.
-If a luminance-only mode is kept, expose it as such in the UI and docs.
-
-**QA action:** Documented as a mathematical limitation; neutral-pixel tests
-verify the exact path. No algorithm rewrite.
+**Suggested fix:** decide and document the intended semantics (luminance-only
+versus per-channel), and expose it in the UI and math docs.
 
 ---
 
-## BUG-07 — Empty-image validation is inconsistent in slicing
+## BUG-07 — Empty-image validation was inconsistent in slicing (RESOLVED)
 
-**Severity:** Low  
-**Owner:** Member 5  
-**File:** `src/algorithms/slicing.py::_validate_image` and public functions
+**Severity:** Low
+**Owner:** Member 5
+**File:** `src/algorithms/slicing.py::_validate_image`
 
-**Expected:** All public slicing functions should handle empty arrays
-consistently, preferably with `ValueError` (as intensity does).
+**Original report (2026-12-06):** `global_threshold` and `otsu_threshold`
+returned empty arrays (Otsu emitted a divide warning), while
+`adaptive_threshold` raised an internal `np.pad` error.
 
-**Actual:**
-* `global_threshold(np.zeros((0,0),uint8), 128)` → empty `(0,0)` array.
-* `otsu_threshold` → empty array plus
-  `RuntimeWarning: invalid value encountered in divide`.
-* `adaptive_threshold` → `ValueError: can't extend empty axis 0 using modes
-  other than 'constant' or 'empty'` from `np.pad`.
-* `intensity` rejects empty with `ValueError("Image cannot be empty.")`.
+**Current verified state:** `_validate_image` now checks `image.size == 0` and
+raises `ValueError("image cannot be empty")` for every public slicing function.
+`tests/test_slicing.py::test_all_slicing_functions_reject_empty_image`
+(6 parametrized cases) passes.
 
-**Reproduction:** see `docs/qa/test-results.md` §4.2.
-
-**Suggested fix:** Add `if image.size == 0: raise ValueError("Image cannot be
-empty.")` to `_validate_image`. This is a one-line, interface-preserving change.
+**Status: RESOLVED.**
 
 ---
 
 ## BUG-08 — Otsu on a uniform non-zero image returns all white
 
-**Severity:** Low (undefined mathematical case)  
-**Owner:** Member 5  
+**Severity:** Low (undefined mathematical case)
+**Owner:** Member 5
 **File:** `src/algorithms/slicing.py::otsu_threshold`
 
 **Expected:** Otsu's between-class variance is zero for every threshold when the
@@ -302,46 +252,50 @@ For a uniform 0 image the result is all 0. Both are deterministic but not
 meaningful.
 
 **Reproduction:**
+
 ```python
 import numpy as np
 from src.algorithms import slicing
-print(np.unique(slicing.otsu_threshold(np.full((4,4),128,np.uint8))))  # [255]
+
+print(np.unique(slicing.otsu_threshold(np.full((4, 4), 128, np.uint8))))  # [255]
 ```
 
-**Suggested fix:** Detect zero total variance (or empty class weights) and
-either return a documented fallback (e.g., threshold 0) or raise a clear
-`ValueError`. Document the choice.
+**Test:** `test_otsu_uniform_image_has_deterministic_output` passes by checking
+determinism, not correctness of the threshold.
+
+**Suggested fix:** detect zero total variance and return a documented fallback,
+or raise a clear `ValueError`.
 
 ---
 
 ## BUG-09 — Truncation instead of rounding on `uint8` cast
 
-**Severity:** Low (precision)  
-**Owner:** Member 4  
-**Files:** `src/algorithms/intensity.py` (and any algorithm using
-`.astype(np.uint8)` after float math)
+**Severity:** Low (precision)
+**Owner:** Member 4
+**Files:** `src/algorithms/intensity.py` and any module using
+`np.clip(...).astype(np.uint8)` after float math
 
 **Expected:** Mathematically, `127.5` is usually rounded to `128` (or a
 documented rounding rule).
 
 **Actual:** `np.clip(...).astype(np.uint8)` truncates toward zero. Example:
 contrast stretching `r=125, r1=50, r2=200, s1=0, s2=255` gives ideal `127.5`,
-actual `127`. Gamma/log results can similarly be one level below the rounded
-value.
+actual `127`.
 
-**Impact:** ≤1 grey level per pixel; acceptable for display but should be
-documented. Tests use a tolerance of 1.
+**Impact:** ≤1 grey level per pixel. Tests use a tolerance of one level where a
+formula produces non-integers. Note that `smoothing.convert_result` and the
+histogram module use `np.rint` and therefore *do* round; the truncation report
+applies to intensity and sharpening.
 
-**Suggested fix:** If exact rounding is desired, use
-`np.clip(np.rint(result), 0, 255).astype(np.uint8)`. Otherwise document
-truncation in the math docs (already done in `docs/math/`).
+**Suggested fix:** use `np.clip(np.rint(result), 0, 255).astype(np.uint8)` if
+exact rounding is desired; otherwise document truncation.
 
 ---
 
 ## BUG-10 — `get_image_info` labels 2-channel arrays as RGB
 
-**Severity:** Low  
-**Owner:** Member 1  
+**Severity:** Low
+**Owner:** Member 1
 **File:** `src/core/image_io.py::get_image_info`
 
 **Expected:** Channel count and mode should reflect the actual array:
@@ -352,71 +306,180 @@ truncation in the math docs (already done in `docs/math/`).
 `channels=2, mode="RGB"`.
 
 **Reproduction:**
+
 ```python
 import numpy as np
 from src.core import image_io
-print(image_io.get_image_info(np.zeros((4,4,2), np.uint8)))
-# {'channels': 2, 'mode': 'RGB', ...}
+
+print(image_io.get_image_info(np.zeros((4, 4, 2), np.uint8)))
+# {'width': 4, 'height': 4, 'channels': 2, 'mode': 'RGB', 'dtype': 'uint8'}
 ```
 
-**Impact:** Minor misreporting; the normal loader path produces 2-D or 3-D RGB,
-so this is mostly a public-API edge case.
+**Impact:** Minor misreporting; the normal loader path produces 2-D or 3-channel
+RGB, so this is a public-API edge case.
 
-**Suggested fix:** Map channel counts explicitly and reject unsupported ones.
+**Suggested fix:** map channel counts explicitly and reject unsupported ones.
 
 ---
 
 ## BUG-11 — `save_image` has no explicit 4-channel handling
 
-**Severity:** Low  
-**Owner:** Member 1  
+**Severity:** Low
+**Owner:** Member 1
 **File:** `src/core/image_io.py::save_image`
 
 **Expected:** A 4-channel RGBA array should either be converted correctly
 (RGBA→BGRA for OpenCV) or rejected with a clear error.
 
 **Actual:** Only 3-channel RGB is converted to BGR. Any other array is passed
-directly to `cv2.imwrite`. A 4-channel RGB A array would be interpreted as
-BGRA by OpenCV, producing wrong colours/alpha.
+directly to `cv2.imwrite`. A 4-channel RGBA array would be interpreted as BGRA,
+producing wrong colours/alpha.
 
 **Impact:** Low in the current GUI because `load_image` drops alpha, so the
 pipeline normally holds 2-D or 3-channel arrays. Still a public-API hazard.
 
-**Suggested fix:** Handle `shape[2] == 4` explicitly or raise
+**Suggested fix:** handle `shape[2] == 4` explicitly or raise
 `ValueError("Unsupported channel count")`.
 
 ---
 
-## BUG-12 — Original test file was empty; README claimed a full suite (FIXED)
+## BUG-12 — Original test file was empty (RESOLVED)
 
-**Severity:** Info (process/documentation)  
-**Owner:** Module 10 / README  
+**Severity:** Info (process/documentation)
+**Owner:** Module 10
 **File:** `tests/test_algorithms.py`
 
-**Expected:** The README says `tests/test_algorithms.py` verifies shapes, dtypes
-and value ranges for every algorithm.
+**Original report:** the file was 0 bytes on `main` and `origin/dev`, while the
+README claimed it verified every algorithm.
 
-**Actual:** The file was 0 bytes on both `main` and `origin/dev`. No automated
-verification existed.
+**Current verified state:** `tests/test_algorithms.py` is an index docstring.
+The real suite is split across 12 files and collects **826 cases / 281 test
+functions**, all executed in this cycle.
 
-**Fix by QA:** Added a split pytest suite (204 cases) and converted
-`test_algorithms.py` into an index docstring pointing to the new files. The
-README should be updated to describe the split suite and the actual module
-status.
+**Status: RESOLVED.**
+
+---
+
+## BUG-13 — CLAHE maps a constant image to an extreme value
+
+**Severity:** Medium (algorithm edge case)
+**Owner:** Member 6
+**File:** `src/algorithms/histogram.py`, `_clip_and_redistribute_histogram` and
+`_build_equalization_lut`
+**Status:** OPEN; automated strict xfail.
+
+**Expected:** Contrast-limited adaptive histogram equalization of a constant
+image should be a no-op: every pixel has the same intensity, so no contrast can
+be gained.
+
+**Actual:** For a constant tile, the single occupied bin is clipped and the
+excess is redistributed uniformly over all 256 bins. The equalization LUT then
+maps the constant level to an extreme value. Example:
+
+```python
+import numpy as np
+from src.algorithms import histogram
+
+constant = np.full((16, 16), 42, dtype=np.uint8)
+print(np.unique(histogram.clahe(constant, clip_limit=2.0, tile_grid_size=(8, 8))))
+# [255]
+```
+
+**Impact:** Uniform regions (sky, walls, backgrounds) can be blown out to white
+or black by CLAHE. This is a real visual defect, not just an academic edge case.
+
+**Test:** `tests/test_histogram.py::test_clahe_constant_image_is_unchanged` is
+`xfail(strict=True)`.
+
+**Suggested fix:** when a tile has a single occupied intensity, keep the identity
+LUT for that tile. Alternatively, redistribute excess only over bins that can
+receive it without changing the mapping of an occupied singleton.
+
+---
+
+## BUG-14 — Unsharp masking can lose one grey level on a constant image
+
+**Severity:** Low (precision)
+**Owner:** Member 8
+**File:** `src/algorithms/sharpening.py::unsharp_masking`
+
+**Expected:** The unsharp mask of a constant image is exactly zero, so the output
+should equal the input.
+
+**Actual:** Float32 arithmetic plus truncation can produce `input - 1`:
+
+```python
+import numpy as np
+from src.algorithms import sharpening
+
+print(np.unique(sharpening.unsharp_masking(np.full((7, 9), 77, np.uint8))))
+# [76]
+```
+
+Some constants (for example 100) are preserved; the error is data-dependent and
+bounded by one grey level. `laplacian_sharpening` preserves constants exactly.
+
+**Impact:** ≤1 grey level on a no-op path; visually negligible.
+
+**Test:** `tests/test_sharpening.py` checks the behaviour is within one level
+(`test_unsharp_masking_constant_image_quantisation_is_at_most_one_level`).
+
+**Suggested fix:** cast with `np.rint` before `astype(np.uint8)`, or compute the
+blur in float64 for the masking step.
+
+---
+
+## BUG-15 — Float `kernel_size` raises a raw `TypeError` in smoothing
+
+**Severity:** Low (API robustness)
+**Owner:** Member 7
+**File:** `src/algorithms/smoothing.py::pad_image` / `get_windows`
+
+**Expected:** A non-integer `kernel_size` should be rejected with the documented
+`ValueError("Kernel size must be 3, 5, or 7")`.
+
+**Actual:** `3.0 in (3, 5, 7)` is `True` because `3.0 == 3`, so validation passes;
+the value then reaches `np.pad`, which raises a low-level
+`TypeError: pad_width must be of integral type` (the exact message depends on the
+NumPy version).
+
+**Reproduction:**
+
+```python
+import numpy as np
+from src.algorithms import smoothing
+
+smoothing.gaussian_filter(np.zeros((5, 5), np.uint8), kernel_size=3.0)
+# TypeError: 'float' object cannot be interpreted as an integer
+```
+
+**Impact:** A caller passing a float (common when reading a UI value) receives an
+implementation detail instead of a clear validation error.
+
+**Test:** `tests/test_smoothing.py` records the current behaviour in
+`test_pad_image_float_kernel_size_is_not_validated_cleanly` and
+`test_filters_reject_float_kernel_size_with_type_error`.
+
+**Suggested fix:** add `and isinstance(kernel_size, (int, np.integer)) and not
+isinstance(kernel_size, bool)` to the membership check.
 
 ---
 
 ## Recommendations
 
-1. **Merge `origin/dev` into `main`** after review, or explicitly mark the
-   algorithm work as pending in the README.
-2. **Implement Member 3's control/histogram panels** next; without them the GUI
-   cannot exercise any algorithm.
-3. **Fix BUG-04** in the viewer with an explicit `allow_upscale` policy.
-4. **Decide 16-bit policy** for `load_image` (scale or reject) and add a test.
-5. **Document RGB negative semantics** in the UI/math docs; consider a
-   per-channel negative option.
-6. **Add empty-image validation** to slicing (one line).
-7. **Use `np.rint`** if exact rounding is desired; otherwise keep the documented
-   truncation.
-8. Keep the `xfail(strict=True)` test for BUG-04 so a fix is noticed.
+1. **Fix BUG-13** first: CLAHE on uniform regions is a visible defect and is
+   already captured by a strict xfail.
+2. **Fix BUG-04** with an explicit `allow_upscale` policy in `to_ctk_image` or
+   the viewer; keep the strict xfail until then.
+3. **Decide the 16-bit policy** for `load_image` (scale or reject) and add a
+   test (BUG-05).
+4. **Document RGB negative semantics** in the UI/math docs, or add a per-channel
+   mode (BUG-06).
+5. **Clamp `kernel_size` types** in smoothing to avoid raw NumPy errors
+   (BUG-15).
+6. **Use `np.rint`** consistently if one-grey-level exactness is required
+   (BUG-09, BUG-14).
+7. **Map channel counts explicitly** in `get_image_info`/`save_image`
+   (BUG-10, BUG-11).
+8. Keep both `xfail(strict=True)` markers so a silent fix is reported as XPASS
+   and forces the tests to be updated.
