@@ -25,6 +25,7 @@ class ControlPanel(ctk.CTkFrame):
         self._value_labels: dict[str, ctk.CTkLabel] = {}
 
         self.tabs = ctk.CTkTabview(self)
+        self.tabs._segmented_button.configure(font=ctk.CTkFont(size=11))
         self.tabs.pack(expand=True, fill="both")
         for name in ("Point", "Histogram", "Smoothing", "Sharpening", "Noise"):
             self.tabs.add(name)
@@ -39,9 +40,14 @@ class ControlPanel(ctk.CTkFrame):
         """Set the pipeline callback used when an Apply button is pressed."""
         self._apply_operation = callback
 
-    def _section(self, tab: ctk.CTkFrame, title: str) -> ctk.CTkFrame:
+    def _tab_body(self, name: str) -> ctk.CTkScrollableFrame:
+        body = ctk.CTkScrollableFrame(self.tabs.tab(name), fg_color="transparent")
+        body.pack(expand=True, fill="both")
+        return body
+
+    def _section(self, tab: Any, title: str) -> ctk.CTkFrame:
         frame = ctk.CTkFrame(tab)
-        frame.pack(fill="x", padx=8, pady=(8, 0))
+        frame.pack(fill="x", padx=4, pady=(8, 0))
         ctk.CTkLabel(frame, text=title, font=ctk.CTkFont(size=13, weight="bold")).pack(
             anchor="w", padx=10, pady=(8, 4)
         )
@@ -86,7 +92,7 @@ class ControlPanel(ctk.CTkFrame):
                 self.master.status_var.set(f"Could not apply {step_name or function}: {exc}")
 
     def _build_point_tab(self) -> None:
-        tab = self.tabs.tab("Point")
+        tab = self._tab_body("Point")
         intensity = self._section(tab, "Intensity transforms")
         self._button(intensity, "Apply negative", lambda: self._apply("intensity", "negative"))
         self._button(intensity, "Apply log transform", lambda: self._apply("intensity", "log_transform"))
@@ -130,14 +136,14 @@ class ControlPanel(ctk.CTkFrame):
         ))
 
     def _build_histogram_tab(self) -> None:
-        tab = self.tabs.tab("Histogram")
+        tab = self._tab_body("Histogram")
         frame = self._section(tab, "Histogram enhancement")
         self._button(frame, "Equalize histogram", lambda: self._apply(
             "histogram", "histogram_equalization", step_name="histogram equalization"
         ))
 
     def _build_smoothing_tab(self) -> None:
-        tab = self.tabs.tab("Smoothing")
+        tab = self._tab_body("Smoothing")
         frame = self._section(tab, "Spatial smoothing")
         self.kernel_menu = ctk.CTkOptionMenu(frame, values=["3", "5", "7"])
         self.kernel_menu.set("3")
@@ -151,7 +157,7 @@ class ControlPanel(ctk.CTkFrame):
             ))
 
     def _build_sharpening_tab(self) -> None:
-        tab = self.tabs.tab("Sharpening")
+        tab = self._tab_body("Sharpening")
         frame = self._section(tab, "Edge enhancement")
         self.sharpen_amount_slider = self._slider(frame, "sharpen_amount", "Amount", 0.1, 5.0, 1.0)
         # These names match the project contract; unavailable modules simply remain inert until merged.
@@ -173,7 +179,7 @@ class ControlPanel(ctk.CTkFrame):
         ))
 
     def _build_noise_tab(self) -> None:
-        tab = self.tabs.tab("Noise")
+        tab = self._tab_body("Noise")
         frame = self._section(tab, "Noise and denoising")
         self.noise_amount_slider = self._slider(frame, "noise_amount", "Amount", 0.01, 0.50, 0.10)
         self._button(frame, "Salt & pepper noise", lambda: self._apply(
