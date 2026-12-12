@@ -183,5 +183,5 @@ Each team member should fill in their name and role number below:
 | **6** | Histogram Processing | mohamed ibrahim abdelkareem kilany |
 | **7** | Spatial Smoothing Filters | |
 | **8** | Spatial Sharpening & Edges | |
-| **9** | Noise & Edge-Preserving Denoising | |
+| **9** | Noise & Edge-Preserving Denoising | Kareem Tarek |
 | **10** | QA Testing, Math Docs & Demo | |
