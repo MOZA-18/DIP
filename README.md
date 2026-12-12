@@ -184,4 +184,4 @@ Each team member should fill in their name and role number below:
 | **7** | Spatial Smoothing Filters | Youssef Sanad |
 | **8** | Spatial Sharpening & Edges | Omar Adel  |
 | **9** | Noise & Edge-Preserving Denoising | Kareem Tarek |
-| **10** | QA Testing, Math Docs & Demo | Youssef Mohamed|
+| **10** | QA Testing, Math Docs & Demo | Altay |
