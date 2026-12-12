@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from src.algorithms import intensity, slicing
+from src.algorithms import histogram, intensity, noise, sharpening, slicing, smoothing
 from src.core import image_io
 from src.core.pipeline import ImagePipeline
 
@@ -124,12 +124,83 @@ def test_all_implemented_algorithms_do_not_mutate_inputs(gray_image, rgb_image):
         (slicing.global_threshold, {"threshold": 100}),
         (slicing.otsu_threshold, {}),
         (slicing.adaptive_threshold, {"block_size": 3, "c": 1}),
+        (histogram.compute_histogram, {}),
+        (histogram.histogram_equalization, {}),
+        (histogram.clahe, {"clip_limit": 2.0, "tile_grid_size": (2, 2)}),
+        (smoothing.box_filter, {"kernel_size": 3}),
+        (smoothing.gaussian_filter, {"kernel_size": 3}),
+        (smoothing.median_filter, {"kernel_size": 3}),
+        (smoothing.min_filter, {"kernel_size": 3}),
+        (smoothing.max_filter, {"kernel_size": 3}),
+        (sharpening.laplacian_sharpening, {}),
+        (sharpening.unsharp_masking, {}),
+        (sharpening.high_boost_filtering, {}),
+        (sharpening.sobel_sharpening, {}),
+        (sharpening.prewitt_sharpening, {}),
+        (noise.add_salt_pepper_noise, {"amount": 0.1}),
+        (noise.add_gaussian_noise, {"sigma": 5}),
+        (noise.add_speckle_noise, {"sigma": 0.1}),
+        (noise.bilateral_filter, {}),
     )
     for image in (gray_image, rgb_image):
         before = image.copy()
         for func, kwargs in operations:
+            np.random.seed(2026)
             func(image, **kwargs)
         np.testing.assert_array_equal(image, before)
+
+
+def test_pipeline_chains_all_implemented_modules(gray_image):
+    pipeline = ImagePipeline()
+    pipeline.load(gray_image)
+
+    np.random.seed(2026)
+    pipeline.apply(histogram.histogram_equalization, step_name="equalize")
+    pipeline.apply(smoothing.box_filter, 3, step_name="box")
+    pipeline.apply(sharpening.unsharp_masking, step_name="unsharp")
+    pipeline.apply(sharpening.sobel_sharpening, step_name="sobel")
+    pipeline.apply(noise.add_gaussian_noise, sigma=3, step_name="gaussian noise")
+    pipeline.apply(noise.bilateral_filter, step_name="bilateral")
+
+    assert pipeline.history == ["equalize", "box", "unsharp", "sobel", "gaussian noise", "bilateral"]
+    assert pipeline.current.shape == gray_image.shape
+    assert pipeline.current.dtype == np.uint8
+
+    for _ in range(len(pipeline.history)):
+        pipeline.undo()
+    np.testing.assert_array_equal(pipeline.current, gray_image)
+    assert pipeline.history == []
+
+
+def test_pipeline_preserves_rgb_shape_through_new_modules(rgb_image):
+    pipeline = ImagePipeline()
+    pipeline.load(rgb_image)
+
+    np.random.seed(2026)
+    for func, kwargs in (
+        (histogram.histogram_equalization, {}),
+        (histogram.histogram_matching, {"reference": rgb_image}),
+        (histogram.clahe, {"clip_limit": 2.0, "tile_grid_size": (2, 2)}),
+        (smoothing.box_filter, {"kernel_size": 3}),
+        (smoothing.gaussian_filter, {"kernel_size": 3}),
+        (smoothing.median_filter, {"kernel_size": 3}),
+        (smoothing.min_filter, {"kernel_size": 3}),
+        (smoothing.max_filter, {"kernel_size": 3}),
+        (sharpening.laplacian_sharpening, {}),
+        (sharpening.unsharp_masking, {}),
+        (sharpening.high_boost_filtering, {}),
+        (sharpening.sobel_sharpening, {}),
+        (sharpening.prewitt_sharpening, {}),
+        (noise.add_salt_pepper_noise, {"amount": 0.1}),
+        (noise.add_gaussian_noise, {"sigma": 3}),
+        (noise.add_speckle_noise, {"sigma": 0.1}),
+        (noise.bilateral_filter, {}),
+    ):
+        result = pipeline.apply(func, **kwargs)
+        assert result.shape == rgb_image.shape
+        assert result.dtype == np.uint8
+
+    assert len(pipeline.history) == 17
 
 
 def test_gui_adapter_chains_real_algorithms(gui_app, monkeypatch, tmp_path, gray_image):

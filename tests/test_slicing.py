@@ -74,6 +74,23 @@ def test_intensity_slice_boundary_bands(lower, upper, expected_binary, expected_
     )
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda empty: slicing.intensity_slice(empty, 0, 255),
+        lambda empty: slicing.extract_bit_plane(empty, 0),
+        lambda empty: slicing.reconstruct_from_planes(empty, [7]),
+        lambda empty: slicing.global_threshold(empty, 128),
+        lambda empty: slicing.otsu_threshold(empty),
+        lambda empty: slicing.adaptive_threshold(empty),
+    ],
+)
+def test_all_slicing_functions_reject_empty_image(call):
+    empty = np.zeros((0, 0), dtype=np.uint8)
+    with pytest.raises(ValueError, match="empty"):
+        call(empty)
+
+
 def test_intensity_slice_accepts_numpy_integer_bounds(gray_image):
     result = slicing.intensity_slice(gray_image, np.int32(50), np.uint8(200), mode="binary")
     expected = slicing.intensity_slice(gray_image, 50, 200, mode="binary")

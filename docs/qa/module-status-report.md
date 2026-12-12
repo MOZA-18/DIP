@@ -1,40 +1,46 @@
 # Module Status Report — DIP Project
 
-**Project:** Spatial Domain Image Enhancement Studio  
-**QA owner:** Module 10 (QA Testing, Math Docs & Demo)  
-**Audit date:** 2026-12-06  
-**Audited branch:** `qa/module-10` (integration branch created by QA)  
-**Repository HEAD at audit:** `e4b6760` (`Merge remote-tracking branch 'origin/dev' into qa/module-10`)
+**Project:** Spatial Domain Image Enhancement Studio
+**QA owner:** Module 10 (QA Testing, Math Docs & Demo)
+**Audit date:** 2026-12-12
+**Branch under test:** `feat/member10-qa`
+**Repository state:** working tree at commit `1ad5f86` plus the team's uncommitted
+integration changes. The working tree is the source of truth for this audit; every
+statement below was re-verified against the files and by executing the code.
 
 ---
 
 ## 1. Executive summary
 
-The repository is a 10-member collaborative DIP project. The checked-out `main`
-branch and the remote `origin/dev` branch did **not** contain the same work:
+All six algorithm modules and both Member 3 GUI panels are now implemented:
 
-* `main` contained the core pipeline, image I/O, the main CustomTkinter window and
-  the image viewer. It did **not** contain any algorithm implementation.
-* `origin/dev` contained working `intensity.py` and `slicing.py` implementations
-  plus slicing math documentation. It did **not** contain the Member 2 GUI work.
-* QA created `qa/module-10` and merged `origin/dev` into `main` so that the real
-  implemented algorithms and the real GUI could be tested together. No existing
-  work was discarded.
+* `src/algorithms/`: `intensity.py`, `slicing.py`, `histogram.py`,
+  `smoothing.py`, `sharpening.py`, `noise.py`;
+* `src/gui/`: `control_panel.py` (five tabs with apply buttons) and
+  `histogram_panel.py` (live original/processed luminance histograms), both
+  mounted by `DIPStudioApp`;
+* `src/core/`: pipeline and image I/O;
+* `src/gui/app.py` + `image_viewer.py`: main window and viewer.
 
-After the merge, the project has **two implemented algorithm modules**
-(Intensity and Slicing), a working core pipeline, and a working GUI shell. The
-Histogram, Smoothing, Sharpening and Noise algorithm modules are **empty files
-(0 bytes)** and the GUI control/histogram panels are also **empty files (0 bytes)**.
-The README describes the intended complete system, not the actual state of the
-repository; QA added a status banner at the top of `README.md` that points
-readers to this report.
+**Verified test result in this working tree:**
 
-**Verified test result on `qa/module-10`:** `204` tests collected, `203` passed,
-`1` expected failure (`xfail`, known zoom defect), `0` failed, `0` errors,
-`0` skipped. See `docs/qa/test-results.md` and `docs/qa/pytest-output.txt`.
+```text
+826 test cases collected
+824 passed
+2 xfailed (documented defects BUG-04 and BUG-13)
+0 failed
+0 errors
+0 skipped
+```
 
-> This report deliberately does **not** treat empty modules as complete. A
-> module is only marked COMPLETE when its implementation exists and was exercised.
+The suite is split by module and includes independent mathematical references.
+Two expected failures are intentional and strict:
+
+* `BUG-04` — viewer zoom above 100% does not enlarge the image;
+* `BUG-13` — CLAHE maps a constant image to an extreme value.
+
+All other observed defects are documented in `docs/qa/bug-report.md`; none is
+hidden or counted as a passing feature.
 
 ---
 
@@ -42,28 +48,28 @@ readers to this report.
 
 | Status | Meaning |
 |---|---|
-| **COMPLETE** | Main functionality is implemented and sufficiently integrated; exercised by tests. |
-| **PARTIALLY COMPLETE** | Some functionality exists, but important parts are missing or not integrated. |
-| **NOT IMPLEMENTED** | No meaningful implementation exists (for example, a 0-byte file). |
-| **BLOCKED** | Implementation or testing depends on unavailable components. |
-| **NEEDS VERIFICATION** | Implementation exists, but correctness was not established at audit time. |
+| **COMPLETE** | Implemented and exercised by tests; documented limitations listed. |
+| **PARTIALLY COMPLETE** | Main path works, but a documented feature or edge case is missing. |
+| **NOT IMPLEMENTED** | No meaningful implementation exists. |
+| **BLOCKED** | Testing depends on an unavailable component or environment. |
+| **NOT TESTED** | Implementation exists but was not executed in this cycle. |
 
 ---
 
 ## 3. Summary table
 
-| # | Member / module | Files audited | Status on `main` | Status on `origin/dev` | Status after QA merge | Evidence |
-|---|---|---|---|---|---|---|
-| 1 | Team Lead: pipeline + image I/O | `src/core/pipeline.py` (2,698 B), `src/core/image_io.py` (1,531 B) | COMPLETE (8-bit path) | Same core | COMPLETE (8-bit path); 16-bit I/O limitation | 19 pipeline tests + 13 I/O tests pass; manual 16-bit probe fails |
-| 2 | Main window + viewer | `src/gui/app.py` (8,856 B), `src/gui/image_viewer.py` (5,532 B after QA fix) | PARTIALLY COMPLETE | GUI absent/empty | PARTIALLY COMPLETE; viewer clear bug fixed; zoom >100% defect | 15 GUI tests: 14 pass, 1 xfail for zoom |
-| 3 | Controls + histogram UI | `src/gui/control_panel.py` (0 B), `src/gui/histogram_panel.py` (0 B) | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | Files are 0 bytes; app shows placeholders only |
-| 4 | Point Processing I: Intensity | `src/algorithms/intensity.py` | NOT IMPLEMENTED (0 B) | COMPLETE implementation | COMPLETE implementation; **not wired to GUI** | 48 tests + math checks pass |
-| 5 | Point Processing II: Slicing | `src/algorithms/slicing.py` | NOT IMPLEMENTED (0 B) | COMPLETE implementation | COMPLETE implementation; **not wired to GUI** | 80 tests + math checks pass |
-| 6 | Histogram processing | `src/algorithms/histogram.py` | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED | No functions, no tests possible |
-| 7 | Spatial smoothing | `src/algorithms/smoothing.py` | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED | No functions, no tests possible |
-| 8 | Sharpening + edges | `src/algorithms/sharpening.py` | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED | No functions, no tests possible |
-| 9 | Noise + adaptive denoising | `src/algorithms/noise.py` | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED (0 B) | NOT IMPLEMENTED | No functions, no tests possible |
-| 10 | QA, math docs, demo | `tests/`, `docs/qa/`, `docs/math/`, `docs/demo/` | Stub only (`tests/test_algorithms.py` 0 B) | Stub only | COMPLETE QA deliverables | 204 tests collected; docs + executable demo created |
+| # | Member / module | Files | Status | Evidence |
+|---|---|---|---|---|
+| 1 | Team lead: pipeline + image I/O | `src/core/pipeline.py`, `src/core/image_io.py` | **COMPLETE** (8-bit); 16-bit limitation BUG-05 | 19 pipeline + 13 I/O tests pass |
+| 2 | Main window + viewer | `src/gui/app.py`, `src/gui/image_viewer.py` | **COMPLETE**; zoom >100% defect BUG-04 | 15 GUI tests: 14 pass, 1 strict xfail |
+| 3 | Controls + histogram UI | `src/gui/control_panel.py`, `src/gui/histogram_panel.py` | **COMPLETE**; histogram tab exposes global equalization only | 10 panel integration tests pass |
+| 4 | Point Processing I: Intensity | `src/algorithms/intensity.py` | **COMPLETE**; RGB gamut limitation BUG-06 | 60 tests + math checks pass |
+| 5 | Point Processing II: Slicing | `src/algorithms/slicing.py` | **COMPLETE**; uniform-Otsu limitation BUG-08 | 248 tests + brute-force checks pass |
+| 6 | Histogram processing | `src/algorithms/histogram.py` | **COMPLETE**; CLAHE constant-image defect BUG-13 | 60 tests: 59 pass, 1 strict xfail |
+| 7 | Spatial smoothing | `src/algorithms/smoothing.py` | **COMPLETE**; float kernel-size TypeError BUG-15 | 200 tests pass |
+| 8 | Sharpening + edges | `src/algorithms/sharpening.py` | **COMPLETE**; unsharp ±1 quantisation BUG-14 | 136 tests pass |
+| 9 | Noise + denoising | `src/algorithms/noise.py` | **COMPLETE**; no parameter validation, global RNG | 22 tests pass |
+| 10 | QA, math docs, demo | `tests/`, `docs/qa/`, `docs/math/`, `docs/demo/` | **COMPLETE** | 826 cases executed; docs and demo regenerated |
 
 ---
 
@@ -71,80 +77,53 @@ readers to this report.
 
 ### 4.1 Member 1 — Core pipeline and image I/O
 
-**Responsibility:** sequential enhancement pipeline, undo/redo history, safe image
-loading/saving, NumPy ↔ CTkImage conversion.
+**Responsibility:** sequential enhancement pipeline, undo/redo history, safe
+image loading/saving, NumPy ↔ CTkImage conversion.
 
 **Implemented:**
 * `ImagePipeline.load`, `apply`, `undo`, `redo`, `reset`, `has_image`,
   `can_undo`, `can_redo`, `history`.
-* Shape/dtype contract enforcement in `apply`: result must be `np.ndarray`, same
-  shape; non-`uint8` results are clipped and cast.
-* Copy-on-load and copy-on-apply semantics (caller arrays are not mutated).
-* `load_image` (BGR→RGB, BGRA→RGB, grayscale), `save_image` (RGB→BGR),
-  `to_ctk_image` (aspect-preserving downscale), `get_image_info`.
-* `main.py` entry point creates `DIPStudioApp` and calls `mainloop`.
+* Shape/dtype contract enforcement in `apply`; non-`uint8` results are clipped
+  and cast; non-array results and shape changes are rejected without mutating
+  state.
+* Copy-on-load and copy-on-apply semantics.
+* `load_image`, `save_image`, `to_ctk_image`, `get_image_info`.
+* `main.py` entry point creates `DIPStudioApp` and enters `mainloop`.
 
-**Missing / limitations:**
-* 16-bit images are silently cast to `uint8` modulo 256 instead of being scaled
-  or rejected (confirmed: 256 → 0, 65535 → 255). See BUG-05.
-* `get_image_info` treats any 3-D image whose channel count is not 1 as “RGB”,
-  including 2-channel arrays (minor).
-* `save_image` does not explicitly handle 4-channel arrays (the loader drops
-  alpha, so this is not reachable through the normal GUI path).
+**Documented limitations:**
+* 16-bit images are silently wrapped modulo 256 by `astype(np.uint8)` (`256 → 0`)
+  instead of being scaled or rejected — BUG-05.
+* `get_image_info` calls any non-1-channel 3-D array “RGB”, including 2-channel
+  arrays — BUG-10.
+* `save_image` has no explicit 4-channel handling; the loader drops alpha, so the
+  normal GUI path stays at 2-D or 3-channel RGB — BUG-11.
 
-**Dependencies:** NumPy, OpenCV, Pillow, CustomTkinter (only for `CTkImage`).
+**Tests:** `tests/test_pipeline.py` (19), `tests/test_image_io.py` (13), both
+fully passing.
 
-**Interfaces:** `ImagePipeline`, `load_image`, `save_image`, `to_ctk_image`,
-`get_image_info`.
-
-**Integration status:** pipeline is used by the GUI and by tests; I/O is used by
-the GUI open/save actions. Core functionality is integrated.
-
-**Testable:** all of the above; 19 pipeline tests and 13 I/O tests pass.
-
-**Status:** **COMPLETE** for the stated 8-bit contract. 16-bit input is a
-documented limitation (BUG-05), not a verified feature.
+**Status: COMPLETE** for the declared 8-bit contract.
 
 ---
 
 ### 4.2 Member 2 — Main window and image viewer
 
-**Responsibility:** main CustomTkinter window, toolbar, side-by-side original /
-processed viewer, zoom/fit controls, theme toggle.
+**Responsibility:** CustomTkinter window, toolbar, original/processed viewer,
+zoom/fit controls, theme toggle.
 
 **Implemented:**
-* `DIPStudioApp`: window title/size, toolbar with Open, Save, Reset, Undo, Redo,
-  theme toggle; status bar; sidebar/histogram placeholder slots; mount hooks
-  (`mount_control_panel`, `mount_histogram_panel`); generic
-  `apply_operation(func, ...)` adapter that runs an algorithm through the
-  pipeline and refreshes the viewer.
-* `ImageViewer`: original/processed panels, fit-to-screen, zoom in/out, zoom
-  limits 0.2–4.0, debounced resize rendering.
-* Open/save error handling through message boxes; button enable/disable logic.
+* `DIPStudioApp` toolbar (Open, Save, Reset, Undo, Redo, theme), status bar,
+  panel mounting, and the generic `apply_operation` adapter.
+* `ImageViewer` with fit-to-screen, zoom limits 0.2–4.0, debounced resize
+  rendering.
+* The previously reported Tk image-lifecycle crash on re-render after `clear()`
+  (BUG-03) is fixed and regression-tested.
 
-**Missing / limitations:**
-* Zoom above 100% cannot enlarge the image because `to_ctk_image` caps the
-  scale at `1.0`; `MAX_ZOOM = 4.0` is therefore not fully honoured. See BUG-04.
-* No algorithm controls are present in the window; the sidebar and histogram
-  areas are placeholders because Member 3's files are empty.
-* The viewer clear/render path had a real defect (deleted Tk image reused on the
-  next render). QA fixed it minimally; see BUG-03 and section 6.
+**Documented limitation:** `to_ctk_image` caps scale at `1.0`, so the zoom label
+can show 125–400% while the rendered image keeps its native size — BUG-04.
 
-**Dependencies:** CustomTkinter, Pillow, `src.core.image_io`,
-`src.core.pipeline`.
+**Tests:** `tests/test_gui.py` (15: 14 pass, 1 strict xfail for BUG-04).
 
-**Interfaces:** `DIPStudioApp`, `ImageViewer`, `apply_operation`,
-`mount_control_panel`, `mount_histogram_panel`.
-
-**Integration status:** shell and viewer integrated with pipeline and I/O;
-algorithm controls are **not integrated** (Member 3 missing).
-
-**Testable:** startup, open/save/reset/undo/redo, theme, zoom limits, rendering,
-mount hooks, real mainloop startup. 15 GUI tests: 14 pass, 1 xfail (zoom).
-
-**Status:** **PARTIALLY COMPLETE.** The shell and viewer lifecycle work; zoom
-above 100% is defective (BUG-04). Algorithm controls belong to Member 3 and are
-absent, so the GUI cannot run algorithms without programmatic calls.
+**Status: COMPLETE**, with one documented viewer defect.
 
 ---
 
@@ -154,189 +133,177 @@ absent, so the GUI cannot run algorithms without programmatic calls.
 Sharpening, Noise), sliders/dropdowns/apply buttons, embedded live Matplotlib
 before/after histograms.
 
-**Implemented:** nothing. `src/gui/control_panel.py` and
-`src/gui/histogram_panel.py` are 0-byte files. `DIPStudioApp` creates
-placeholder labels reading “Member 3 controls mount here” and “Member 3
-histograms mount here”.
+**Implemented:**
+* `ControlPanel` builds all five tabs. Buttons import the algorithm lazily and
+  route it through `DIPStudioApp.apply_operation`, so history/undo/redo/rendering
+  stay owned by the shell.
+* Point tab: negative, log, gamma slider, contrast stretching, global threshold,
+  intensity slice with lower/upper sliders, bit-plane extract/reconstruct, Otsu,
+  adaptive threshold.
+* Histogram tab: equalization.
+* Smoothing tab: kernel-size menu (3/5/7) and five filters.
+* Sharpening tab: unsharp amount slider, high-boost factor slider, Laplacian,
+  Sobel, Prewitt.
+* Noise tab: salt-and-pepper amount slider, Gaussian noise, speckle noise,
+  bilateral filter.
+* `HistogramPanel` renders original and processed luminance histograms with
+  BT.601 rounding, and an explicit “No image” state.
+* `DIPStudioApp` instantiates and mounts both panels at startup.
 
-**Missing:** every control, every tab, every slider, the histogram widget, and
-the wiring from controls to `apply_operation`.
+**Scope note:** histogram matching and CLAHE are implemented and tested at the
+algorithm level but the Histogram tab exposes only global equalization. This is a
+control-surface gap, not a missing algorithm.
 
-**Dependencies:** would depend on all algorithm modules and Matplotlib.
+**Tests:** `tests/test_gui_panels.py` (10) plus GUI tests; all pass.
 
-**Interfaces:** only the mount hooks in `DIPStudioApp` exist; no concrete
-control/histogram widget exists.
-
-**Integration status:** **BLOCKED** — algorithms cannot be invoked from the GUI.
-This is the largest functional gap in the application.
-
-**Testable:** only the placeholder existence and the mount hooks; no control
-functionality can be tested because it does not exist.
-
-**Status:** **NOT IMPLEMENTED / BLOCKED.**
-
----
-
-### 4.4 Member 4 — Intensity transforms (`intensity.py`)
-
-**Responsibility:** image negative, logarithmic transform, gamma correction,
-piecewise-linear contrast stretching; grayscale and RGB support.
-
-**Implemented (present on `origin/dev`, merged into `qa/module-10`):**
-* `apply_to_luminance(image, transform, color_order="RGB")`: validates
-  `np.ndarray`, `uint8`, non-empty, shape `(H,W)` or `(H,W,3)`, color order;
-  applies transform to grayscale or the Y channel of YCrCb, converts back.
-* `negative`: `s = 255 - r`.
-* `log_transform`: `s = 255 / ln(256) * ln(1+r)` using `np.log1p`.
-* `gamma_correction`: `s = 255 * (r/255)^gamma`; validates finite positive
-  gamma and rejects booleans.
-* `contrast_stretching`: three-segment piecewise-linear mapping with validated
-  control points and safe handling of `r1=0` / `r2=255`.
-
-**Missing / limitations:**
-* RGB transforms operate on luminance only. For saturated colours the result is
-  clipped to the RGB gamut, so the output luminance is not exactly the
-  mathematical `255 - Y` (documented in `docs/math/`; BUG-06).
-* Results are truncated (not rounded) when cast to `uint8`; error is at most one
-  grey level (BUG-09).
-* Not wired to any GUI control.
-
-**Dependencies:** NumPy, OpenCV (YCrCb conversion only).
-
-**Interfaces:** the five functions above; all accept/return `uint8` arrays of the
-same shape and do not mutate inputs.
-
-**Integration status:** implementation complete; **GUI integration absent**.
-Can be used programmatically and through `DIPStudioApp.apply_operation`.
-
-**Testable:** fully at function level; 48 tests plus independent math checks.
-
-**Status:** **COMPLETE** implementation. GUI integration is BLOCKED by Member 3
-and is not part of this module's status.
+**Status: COMPLETE.**
 
 ---
 
-### 4.5 Member 5 — Slicing and thresholding (`slicing.py`)
+### 4.4 Member 4 — Intensity transforms
 
-**Responsibility:** intensity/grey-level slicing (binary and preserve modes),
-bit-plane extraction/reconstruction, global thresholding, Otsu thresholding,
-adaptive local-mean thresholding.
+**Implemented:** `apply_to_luminance`, `is_valid_number`, `negative`,
+`log_transform`, `gamma_correction`, `contrast_stretching`.
 
-**Implemented (present on `origin/dev`, merged into `qa/module-10`):**
-* `intensity_slice(image, lower, upper, mode="binary"|"preserve")` with inclusive
-  bounds and a single BT.601 luminance decision per RGB pixel.
-* `extract_bit_plane(image, plane)` for planes 0–7, scaled to 0/255.
-* `reconstruct_from_planes(image, planes)` using an OR-ed bit mask; accepts
-  iterables/generators, duplicates and unordered planes; empty set yields 0.
-* `global_threshold(image, threshold)` with strict `>` comparison.
-* `otsu_threshold(image)` using histogram, cumulative sums and between-class
-  variance with a safe divide for empty classes.
-* `adaptive_threshold(image, block_size=11, c=2.0)` using edge-replicated
-  padding and a summed-area table for O(1) window means.
-* Validation of image type/dtype/shape, bounds, plane indices, threshold,
-  odd block size ≥ 3 and finite offset.
+* Grayscale and RGB (RGB via YCrCb luminance, chroma preserved).
+* Validation of dtype/shape/colour order and all numeric parameters.
+* Documented behaviour: RGB output is luminance-only, so saturated colours are
+  gamut-clipped and are not exact photographic complements (BUG-06); the
+  `uint8` cast truncates, giving at most one grey level of error (BUG-09).
 
-**Missing / limitations:**
-* Empty images are not rejected consistently: `global_threshold` and
-  `otsu_threshold` return an empty array, Otsu emits a divide warning, and
-  `adaptive_threshold` raises an internal `np.pad` `ValueError`. See BUG-07.
-* Otsu on a single-intensity image is mathematically undefined; the
-  implementation returns all 0 for a uniform 0 image and all 255 for a uniform
-  non-zero image. See BUG-08.
-* Not wired to any GUI control.
+**Tests:** `tests/test_intensity.py` (60), plus formula checks in
+`tests/test_math_verification.py`. All pass.
 
-**Dependencies:** NumPy only (no OpenCV in this module).
-
-**Interfaces:** the six functions above; same-shape `uint8` in/out, no mutation.
-
-**Integration status:** implementation complete; **GUI integration absent**.
-
-**Testable:** fully; 80 tests plus independent brute-force/naive reference
-checks.
-
-**Status:** **COMPLETE** implementation. GUI integration is BLOCKED by Member 3
-and is not part of this module's status.
+**Status: COMPLETE** implementation and GUI-wired.
 
 ---
 
-### 4.6 Member 6 — Histogram processing (`histogram.py`)
+### 4.5 Member 5 — Slicing and thresholding
 
-**Responsibility (README):** histogram/CDF computation, global equalization,
-histogram matching, CLAHE.
+**Implemented:** `intensity_slice`, `extract_bit_plane`,
+`reconstruct_from_planes`, `global_threshold`, `otsu_threshold`,
+`adaptive_threshold`.
 
-**Actual:** `src/algorithms/histogram.py` is a 0-byte file. No functions,
-classes, constants or tests exist.
+* Inclusive slice bounds, binary/preserve modes, one BT.601 decision per RGB
+  pixel.
+* Bit planes 0–7, reconstruct via OR-ed bit mask, generators/duplicates accepted.
+* Strict `>` global threshold; Otsu using between-class variance; adaptive local
+  mean via an integral image with edge-replicated padding.
+* Empty images are now rejected consistently with `ValueError` (the old BUG-07
+  is resolved in this working tree).
+* Otsu remains mathematically undefined on a single-class image; the code
+  deterministically returns threshold 0 (`128 → 255`) — BUG-08.
 
-**Status:** **NOT IMPLEMENTED.** No interface can be tested; no mathematical
-claims are made about it in `docs/math/`.
+**Tests:** `tests/test_slicing.py` (248, including empty-image coverage), plus
+brute-force Otsu and naive adaptive references in
+`tests/test_math_verification.py`. All pass.
 
-**Dependencies:** would depend on NumPy (and possibly OpenCV for colour
-conversion, but the README requires from-scratch implementation).
-
-**Integration status:** blocked by absence. The histogram GUI panel is also
-empty, so there is no partial path.
-
----
-
-### 4.7 Member 7 — Spatial smoothing (`smoothing.py`)
-
-**Responsibility (README):** custom padding and convolution, box, Gaussian,
-median, min/max filters.
-
-**Actual:** 0-byte file. **NOT IMPLEMENTED.**
-
-**Status:** **NOT IMPLEMENTED.**
-
-**Dependencies:** NumPy. **Integration:** none. **Testable:** nothing.
+**Status: COMPLETE** implementation and GUI-wired.
 
 ---
 
-### 4.8 Member 8 — Sharpening and edges (`sharpening.py`)
+### 4.6 Member 6 — Histogram processing
 
-**Responsibility (README):** Laplacian sharpening, unsharp masking, high-boost,
-Sobel/Prewitt.
+**Implemented:** `compute_histogram` (counts + normalised CDF),
+`histogram_equalization` (CDF-min LUT), `histogram_matching` (CDF mapping with
+`searchsorted`), `clahe` (tile histograms, clip-limit redistribution, bilinear
+interpolation of tile LUTs).
 
-**Actual:** 0-byte file. **NOT IMPLEMENTED.**
+* Grayscale and RGB (luminance-only; chroma preserved).
+* Parameter validation for image, `clip_limit` and `tile_grid_size`.
+* One-tile, effectively unclipped CLAHE equals global equalization (verified).
+* **Defect BUG-13:** constant-tile redistribution spreads a single occupied bin
+  across all 256 bins, so a uniform region can map to an extreme value
+  (`42 → 255`) instead of staying unchanged. Captured by a strict xfail.
 
-**Status:** **NOT IMPLEMENTED.**
+**Tests:** `tests/test_histogram.py` (60: 59 pass, 1 xfail) and independent
+reference comparisons in `tests/test_math_verification.py`.
 
-**Dependencies:** NumPy. **Integration:** none. **Testable:** nothing.
+**Status: COMPLETE**, with BUG-13 documented.
 
 ---
 
-### 4.9 Member 9 — Noise and adaptive denoising (`noise.py`)
+### 4.7 Member 7 — Spatial smoothing
 
-**Responsibility (README):** salt-and-pepper, Gaussian and speckle noise;
-adaptive median and bilateral filters.
+**Implemented:** `pad_image`, `get_windows`, `convert_result`, `box_filter`,
+`gaussian_filter`, `median_filter`, `min_filter`, `max_filter`.
 
-**Actual:** 0-byte file. **NOT IMPLEMENTED.**
+* 3/5/7 kernels, `zero`/`reflect` padding, grayscale and RGB.
+* Binomial Gaussian kernels (3×3 = 1/16, 5×5 = 1/256, 7×7 = 1/4096), normalised.
+* Results rounded (not truncated) and clipped.
+* **Defect BUG-15:** a float `kernel_size` such as `3.0` passes the membership
+  check and then fails inside `np.pad` with a raw `TypeError` instead of the
+  documented `ValueError`.
 
-**Status:** **NOT IMPLEMENTED.**
+**Tests:** `tests/test_smoothing.py` (200) plus independent loop references for
+every filter, all kernel sizes and both padding modes; all pass.
 
-**Dependencies:** NumPy. **Integration:** none. **Testable:** nothing.
+**Status: COMPLETE**, with BUG-15 documented.
+
+---
+
+### 4.8 Member 8 — Sharpening and edge enhancement
+
+**Implemented:** `laplacian_sharpening` (4/8 connectivity),
+`unsharp_masking`, `high_boost_filtering`, `sobel_sharpening`,
+`prewitt_sharpening`.
+
+* Custom even-kernel-rejecting convolution with reflect padding, grayscale and
+  RGB.
+* Positive finite parameter validation and connectivity validation.
+* **Defect BUG-14:** float32 arithmetic plus truncation means an ideal no-op
+  constant image can lose one grey level under unsharp masking
+  (`77 → 76`).
+
+**Tests:** `tests/test_sharpening.py` (136) against independent loop-based
+references; all pass.
+
+**Status: COMPLETE**, with BUG-14 documented.
+
+---
+
+### 4.9 Member 9 — Noise and adaptive denoising
+
+**Implemented:** `add_salt_pepper_noise` (half salt, half pepper),
+`add_gaussian_noise` (additive normal, clipped), `add_speckle_noise`
+(multiplicative `I + I·n`, clipped), `bilateral_filter` (OpenCV).
+
+* Deterministic under a fixed NumPy seed; tests reproduce the exact RNG call
+  sequence.
+* Bilateral filter preserves edges at low colour sigma and reduces noise on a
+  noisy constant image.
+
+**Documented limitations:**
+* The noise generators use the global NumPy RNG and do not validate `amount`,
+  `sigma`, `mean`, `d` or the bilateral sigmas (negative values can produce
+  surprising but deterministic results). Not counted as a feature.
+* `bilateral_filter` delegates to OpenCV, so its numerical output is
+  implementation-defined beyond the tested properties.
+
+**Tests:** `tests/test_noise.py` (22), all pass.
+
+**Status: COMPLETE.**
 
 ---
 
 ### 4.10 Member 10 — QA, math docs and demo
 
-**Responsibility:** tests for implemented algorithms, module audit, mathematical
-verification, demo, bug reports.
-
 **Delivered:**
-* `tests/` suite: 204 collected tests across unit, integration, system, edge
-  case and independent mathematical verification.
+* `tests/`: 826 cases across unit, edge-case, integration, system and independent
+  mathematical verification (281 test functions).
+* `tests/reference_impl.py`: independent BT.601, histogram equalization/matching
+  LUTs, loop convolution, box/Gaussian/median/min/max filters, Laplacian,
+  unsharp, high-boost, Sobel/Prewitt, brute-force Otsu, naive adaptive threshold,
+  piecewise contrast stretch.
 * `docs/qa/`: this report, test plan, test cases, test results, integration
   report, bug report, final report, raw pytest output and JUnit XML.
-* `docs/math/`: formula reference, mathematical verification, worked examples,
-  and index; the existing `docs/math_formulas.md` (Member 5) is preserved.
-* `docs/demo/`: executable demo, scenarios, generated inputs/outputs and a
-  reproducible README.
-* One minimal GUI defect fix (viewer clear/render) with a regression test.
-* Test-infrastructure fixes (stable single Tk interpreter, delayed-callback
-  cancellation).
+* `docs/math/`: formulas for all six modules, verification report, worked
+  examples, independent recomputation log.
+* `docs/demo/`: executable deterministic demo covering all modules, regenerated
+  inputs/outputs/logs.
+* Test-infrastructure work: session-wide Tk app and reliable teardown.
 
-**Status:** **COMPLETE** for the implemented scope; explicitly limited by the
-unimplemented modules.
+**Status: COMPLETE.**
 
 ---
 
@@ -344,57 +311,33 @@ unimplemented modules.
 
 | README claim | Verified reality |
 |---|---|
-| All six algorithm modules exist under `src/algorithms/` | Only `intensity.py` and `slicing.py` contain code; four files are 0 bytes. |
-| GUI has tabbed controls and live histograms | `control_panel.py` and `histogram_panel.py` are 0 bytes; only placeholders exist. |
-| `tests/test_algorithms.py` verifies every module | The file was 0 bytes on both branches; QA added a split suite. |
-| `docs/math_formulas.md` documents all formulas | On `main` it was 0 bytes; `origin/dev` added slicing formulas only. QA added intensity/core math docs. |
-| Pipeline, undo/redo, image I/O are integrated | Verified by tests; works for 8-bit images. |
-| Main window/viewer work | Verified by GUI/system tests; viewer clear bug found and fixed; zoom >100% still broken. |
+| Six algorithm modules under `src/algorithms/` | All six implemented and exercised; see §3. |
+| GUI tabbed controls and live histograms | `ControlPanel` and `HistogramPanel` implemented and mounted; 10 integration tests pass. |
+| Pipeline, undo/redo, image I/O integrated | Verified by tests; 8-bit path only (BUG-05 for 16-bit). |
+| Main window and viewer work | Verified; one documented zoom defect (BUG-04). |
+| Mathematical documentation | `docs/math/` and `docs/math_formulas.md` cover all implemented formulas. |
 
 ---
 
-## 6. Changes made by QA (scope control)
+## 6. What can be tested now
 
-1. **Created `qa/module-10`** from `main` and merged `origin/dev` to test the real
-   implemented algorithms with the real GUI. `main` and `origin/dev` were not
-   modified or force-pushed.
-2. **Added the test suite** under `tests/` (new files; original
-   `test_algorithms.py` converted from an empty stub to an index docstring).
-3. **Fixed one small GUI defect** in `src/gui/image_viewer.py`: the viewer
-   released a `CTkImage` before detaching it from the underlying Tk label, so a
-   second render after `clear()` raised `TclError: image "pyimage1" doesn't
-   exist`. The fix clears the underlying label image first and keeps the old
-   `CTkImage` alive until the label has switched. Public interfaces are
-   unchanged. A regression test was added.
-4. **Fixed test infrastructure**, not application architecture: one stable Tk
-   interpreter per test session and cancellation of delayed CustomTkinter
-   callbacks before teardown.
-5. **Added documentation and demo**; no algorithm code from other members was
-   rewritten.
-
-No refactoring of other members' algorithms was performed.
-
----
-
-## 7. What can realistically be tested now
-
-**Yes:**
-* All functions in `intensity.py` and `slicing.py`.
+**Yes (all executed in this cycle):**
+* All public functions in all six algorithm modules.
 * Pipeline load/apply/undo/redo/reset and its dtype/shape contract.
-* Image I/O roundtrips for 8-bit PNG grayscale/RGB, RGB↔BGR conversion, RGBA
-  alpha dropping, CTkImage scaling.
-* GUI startup, open/save/reset/undo/redo, theme, viewer rendering, zoom limits,
-  mount hooks, real mainloop start/stop.
-* Cross-module paths: I/O → pipeline → intensity/slicing → save → reload.
-* Mathematical correctness via independent brute-force and naive reference
-  implementations.
+* 8-bit PNG grayscale/RGB I/O, BGR↔RGB, RGBA alpha dropping, CTkImage scaling.
+* GUI startup, open/save/reset/undo/redo, theme, viewer, zoom limits, mounting.
+* Control panel apply buttons for every tab and histogram panel rendering.
+* Cross-module chains: I/O → pipeline → all algorithm modules → save/reload.
+* Independent mathematical verification of linear, morphological and
+  histogram operations.
 
-**No (blocked by missing implementation):**
-* Histogram equalization/matching/CLAHE.
-* Box/Gaussian/median/min/max smoothing.
-* Laplacian/unsharp/high-boost/Sobel/Prewitt sharpening.
-* Noise generation, adaptive median, bilateral filtering.
-* Any GUI control panel or live histogram interaction.
-* A complete end-to-end GUI demo that applies algorithms from sliders.
+**Not tested / not claimed:**
+* 16-bit image fidelity (documented defect BUG-05).
+* Exact photographic complement for saturated RGB negatives (design limitation
+  BUG-06).
+* CLAHE constant-image identity (documented defect BUG-13).
+* Zoom above 100% enlargement (documented defect BUG-04).
+* Noise-filter numerical equality to a specific reference for OpenCV's bilateral
+  filter (property-based tests only).
 
-These are documented as BLOCKED / NOT IMPLEMENTED, not as passing features.
+No unimplemented feature is presented as working.
