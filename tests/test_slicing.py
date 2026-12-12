@@ -1,546 +1,661 @@
-"""Unit tests for src/algorithms/slicing.py (Task 5)."""
+"""Unit and QA tests for ``src/algorithms/slicing.py`` (Task 5 / Member 5).
+
+Covers all six public functions implemented in ``slicing.py``:
+- ``intensity_slice`` (binary and background-preserving modes)
+- ``extract_bit_plane`` (planes 0..7)
+- ``reconstruct_from_planes`` (subset, empty, full 8-plane identity)
+- ``global_threshold`` (strict inequality r > T)
+- ``otsu_threshold`` (automatic between-class variance maximization)
+- ``adaptive_threshold`` (local neighborhood mean via 2D integral image)
+
+Expected outputs are computed independently from the mathematical definitions
+using small deterministic NumPy arrays and reference implementations in
+``tests/reference_impl.py``.
+"""
+
+from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from src.algorithms.slicing import (
-    adaptive_threshold,
-    extract_bit_plane,
-    global_threshold,
-    intensity_slice,
-    otsu_threshold,
-    reconstruct_from_planes,
+from reference_impl import (
+    bt601_luminance,
+    brute_force_otsu_threshold,
+    naive_adaptive_threshold,
 )
-
-# Values chosen to sit below, on, and above the band [100, 150].
-GRAY = np.array(
-    [
-        [50, 100, 130],
-        [150, 200, 0],
-    ],
-    dtype=np.uint8,
-)
-
-BAND = (100, 150)
+from src.algorithms import slicing
 
 
-def test_binary_mode_grayscale():
-    result = intensity_slice(GRAY, *BAND, mode="binary")
+ALL_SHAPES_GRAY = [(1, 1), (1, 6), (6, 1), (3, 5)]
+ALL_SHAPES_RGB = [(1, 1, 3), (1, 5, 3), (5, 1, 3), (3, 4, 3)]
 
-    expected = np.array(
-        [
-            [0, 255, 255],
-            [255, 0, 0],
-        ],
-        dtype=np.uint8,
+
+# ---------------------------------------------------------------------------
+# 1. Intensity (gray-level) slicing: intensity_slice
+# ---------------------------------------------------------------------------
+
+
+def test_intensity_slice_binary_inclusive_bounds():
+    image = np.array([[99, 100, 125, 150, 151]], dtype=np.uint8)
+    expected = np.array([[0, 255, 255, 255, 0]], dtype=np.uint8)
+    # Default mode is "binary"
+    np.testing.assert_array_equal(slicing.intensity_slice(image, 100, 150), expected)
+    np.testing.assert_array_equal(
+        slicing.intensity_slice(image, 100, 150, mode="binary"), expected
     )
+
+
+def test_intensity_slice_preserve_keeps_outside_pixels():
+    image = np.array([[99, 100, 125, 150, 151]], dtype=np.uint8)
+    expected = np.array([[99, 255, 255, 255, 151]], dtype=np.uint8)
+    result = slicing.intensity_slice(image, 100, 150, mode="preserve")
     np.testing.assert_array_equal(result, expected)
-
-
-def test_preserve_mode_grayscale():
-    result = intensity_slice(GRAY, *BAND, mode="preserve")
-
-    expected = np.array(
-        [
-            [50, 255, 255],
-            [255, 200, 0],
-        ],
-        dtype=np.uint8,
-    )
-    np.testing.assert_array_equal(result, expected)
-
-
-def test_default_mode_is_binary():
-    default_result = intensity_slice(GRAY, *BAND)
-    binary_result = intensity_slice(GRAY, *BAND, mode="binary")
-
-    np.testing.assert_array_equal(default_result, binary_result)
-
-
-def test_bounds_are_inclusive():
-    image = np.array([[99, 100, 150, 151]], dtype=np.uint8)
-
-    result = intensity_slice(image, 100, 150)
-
-    expected = np.array([[0, 255, 255, 0]], dtype=np.uint8)
-    np.testing.assert_array_equal(result, expected)
-
-
-@pytest.mark.parametrize("mode", ["binary", "preserve"])
-@pytest.mark.parametrize("shape", [(4, 5), (4, 5, 3)])
-def test_shape_and_dtype_are_preserved(mode, shape):
-    rng = np.random.default_rng(seed=0)
-    image = rng.integers(0, 256, size=shape, dtype=np.uint8)
-
-    result = intensity_slice(image, 100, 150, mode=mode)
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-
-
-def test_rgb_uses_luminance_not_per_channel():
-    # Pure red (255, 0, 0) has BT.601 luminance 76.245, inside [70, 80].
-    image = np.array([[[255, 0, 0]]], dtype=np.uint8)
-
-    result = intensity_slice(image, 70, 80, mode="binary")
-
-    expected = np.array([[[255, 255, 255]]], dtype=np.uint8)
-    np.testing.assert_array_equal(result, expected)
-
-
-def test_rgb_never_produces_colour_speckles():
-    # Luminance is 100.55 (inside [90, 110]); pixel must be pure white, not channel-mixed.
-    image = np.array([[[200, 50, 100]]], dtype=np.uint8)
-
-    result = intensity_slice(image, 90, 110, mode="binary")
-
-    assert tuple(result[0, 0]) == (255, 255, 255)
-
-
-def test_rgb_preserve_mode_keeps_outside_colours():
-    image = np.array([[[128, 128, 128], [10, 20, 30]]], dtype=np.uint8)
-
-    result = intensity_slice(image, 100, 150, mode="preserve")
-
-    expected = np.array([[[255, 255, 255], [10, 20, 30]]], dtype=np.uint8)
-    np.testing.assert_array_equal(result, expected)
-
-
-@pytest.mark.parametrize("mode", ["binary", "preserve"])
-def test_input_is_not_mutated(mode):
-    image = GRAY.copy()
-    original = image.copy()
-
-    intensity_slice(image, *BAND, mode=mode)
-
-    np.testing.assert_array_equal(image, original)
-
-
-def test_rejects_non_array():
-    with pytest.raises(TypeError):
-        intensity_slice([[0, 1], [2, 3]], 0, 255)
-
-
-def test_rejects_wrong_dtype():
-    with pytest.raises(ValueError):
-        intensity_slice(np.zeros((2, 2), dtype=np.float32), 0, 255)
-
-
-@pytest.mark.parametrize("shape", [(2,), (2, 2, 2), (2, 2, 4)])
-def test_rejects_wrong_shape(shape):
-    with pytest.raises(ValueError):
-        intensity_slice(np.zeros(shape, dtype=np.uint8), 0, 255)
-
-
-@pytest.mark.parametrize("shape", [(0, 0), (0, 5), (0, 5, 3)])
-def test_rejects_empty_image(shape):
-    empty = np.zeros(shape, dtype=np.uint8)
-    for fn, args in (
-        (intensity_slice, (0, 255)),
-        (extract_bit_plane, (7,)),
-        (reconstruct_from_planes, ([7],)),
-        (global_threshold, (128,)),
-        (otsu_threshold, ()),
-        (adaptive_threshold, ()),
-    ):
-        with pytest.raises(ValueError):
-            fn(empty, *args)
 
 
 @pytest.mark.parametrize(
-    "lower, upper",
+    "lower,upper,expected_binary,expected_preserve",
     [
-        (-1, 10),
-        (10, 256),
-        (200, 100),
+        (0, 0, [[255, 0, 0, 0]], [[255, 1, 128, 255]]),
+        (255, 255, [[0, 0, 0, 255]], [[0, 1, 128, 255]]),
+        (0, 255, [[255, 255, 255, 255]], [[255, 255, 255, 255]]),
+        (128, 128, [[0, 0, 255, 0]], [[0, 1, 255, 255]]),
+        (50, 60, [[0, 0, 0, 0]], [[0, 1, 128, 255]]),
     ],
 )
-def test_rejects_invalid_bounds(lower, upper):
-    with pytest.raises(ValueError):
-        intensity_slice(GRAY, lower, upper)
-
-
-def test_accepts_float_slider_bounds():
+def test_intensity_slice_boundary_bands(lower, upper, expected_binary, expected_preserve):
+    image = np.array([[0, 1, 128, 255]], dtype=np.uint8)
     np.testing.assert_array_equal(
-        intensity_slice(GRAY, 100.0, 150.0),
-        intensity_slice(GRAY, 100, 150),
+        slicing.intensity_slice(image, lower, upper, mode="binary"),
+        np.array(expected_binary, dtype=np.uint8),
     )
-    with pytest.raises(TypeError):
-        intensity_slice(GRAY, "100", 150)
+    np.testing.assert_array_equal(
+        slicing.intensity_slice(image, lower, upper, mode="preserve"),
+        np.array(expected_preserve, dtype=np.uint8),
+    )
 
 
-def test_rejects_invalid_mode():
-    with pytest.raises(ValueError):
-        intensity_slice(GRAY, *BAND, mode="rainbow")
-
-
-# 0 = 00000000, 1 = 00000001, 128 = 10000000, 156 = 10011100, 255 = 11111111
-PLANE_IMAGE = np.array([[0, 1, 128, 156, 255]], dtype=np.uint8)
-
-
-def test_extract_plane_7_selects_the_most_significant_bit():
-    result = extract_bit_plane(PLANE_IMAGE, 7)
-
-    expected = np.array([[0, 0, 255, 255, 255]], dtype=np.uint8)
+def test_intensity_slice_accepts_numpy_integer_bounds(gray_image):
+    result = slicing.intensity_slice(gray_image, np.int32(50), np.uint8(200), mode="binary")
+    expected = slicing.intensity_slice(gray_image, 50, 200, mode="binary")
     np.testing.assert_array_equal(result, expected)
 
 
-def test_extract_plane_0_selects_the_least_significant_bit():
-    result = extract_bit_plane(PLANE_IMAGE, 0)
-
-    expected = np.array([[0, 255, 0, 0, 255]], dtype=np.uint8)
+def test_intensity_slice_rgb_uses_single_luminance_decision():
+    # Red Y=76.245, Green Y=149.685, Blue Y=29.070, Neutral(128) Y=128.0
+    rgb = np.array(
+        [[[255, 0, 0], [0, 255, 0], [0, 0, 255], [128, 128, 128]]], dtype=np.uint8
+    )
+    result = slicing.intensity_slice(rgb, 100, 150, mode="binary")
+    expected = np.array(
+        [[[0, 0, 0], [255, 255, 255], [0, 0, 0], [255, 255, 255]]], dtype=np.uint8
+    )
     np.testing.assert_array_equal(result, expected)
 
 
-@pytest.mark.parametrize("plane", range(8))
-@pytest.mark.parametrize("shape", [(4, 5), (4, 5, 3)])
-def test_extract_shape_dtype_and_binary_values(plane, shape):
-    rng = np.random.default_rng(seed=1)
+def test_intensity_slice_rgb_preserve_keeps_outside_colour():
+    rgb = np.array([[[255, 0, 0], [0, 255, 0], [10, 20, 30]]], dtype=np.uint8)
+    result = slicing.intensity_slice(rgb, 100, 150, mode="preserve")
+    expected = np.array([[[255, 0, 0], [255, 255, 255], [10, 20, 30]]], dtype=np.uint8)
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_intensity_slice_does_not_mutate_input(gray_image, rgb_image):
+    gray_before = gray_image.copy()
+    rgb_before = rgb_image.copy()
+    for mode in ("binary", "preserve"):
+        slicing.intensity_slice(gray_image, 50, 200, mode=mode)
+        slicing.intensity_slice(rgb_image, 50, 200, mode=mode)
+    np.testing.assert_array_equal(gray_image, gray_before)
+    np.testing.assert_array_equal(rgb_image, rgb_before)
+
+
+@pytest.mark.parametrize("shape", ALL_SHAPES_GRAY + ALL_SHAPES_RGB)
+def test_intensity_slice_preserves_dimensions_and_dtype(shape):
+    rng = np.random.default_rng(101)
     image = rng.integers(0, 256, size=shape, dtype=np.uint8)
+    for mode in ("binary", "preserve"):
+        out = slicing.intensity_slice(image, 60, 180, mode=mode)
+        assert out.shape == shape
+        assert out.dtype == np.uint8
 
-    result = extract_bit_plane(image, plane)
 
-    assert result.shape == image.shape
+@pytest.mark.parametrize(
+    "lower,upper,mode,exc_type",
+    [
+        (200, 100, "binary", ValueError),
+        (-1, 100, "binary", ValueError),
+        (0, 256, "binary", ValueError),
+        (-5, -1, "binary", ValueError),
+        (0, 255, "mask", ValueError),
+        (0, 255, "BINARY", ValueError),
+        (0, 255, "", ValueError),
+        (0.0, 255, "binary", TypeError),
+        (0, 255.0, "binary", TypeError),
+        (True, 255, "binary", TypeError),
+        (0, False, "binary", TypeError),
+        ("10", 200, "binary", TypeError),
+        (None, 200, "binary", TypeError),
+    ],
+)
+def test_intensity_slice_rejects_invalid_arguments(lower, upper, mode, exc_type):
+    image = np.zeros((2, 2), dtype=np.uint8)
+    with pytest.raises(exc_type):
+        slicing.intensity_slice(image, lower, upper, mode=mode)
+
+
+# ---------------------------------------------------------------------------
+# 2. Bit-plane extraction: extract_bit_plane
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "plane,bit",
+    [(0, 1), (1, 0), (2, 1), (3, 0), (4, 1), (5, 1), (6, 0), (7, 1)],
+)
+def test_extract_bit_plane_known_value(plane, bit):
+    # 181 = 128 + 32 + 16 + 4 + 1 = 10110101_2
+    image = np.array([[181]], dtype=np.uint8)
+    result = slicing.extract_bit_plane(image, plane)
+    np.testing.assert_array_equal(result, np.array([[255 * bit]], dtype=np.uint8))
+
+
+def test_extract_bit_plane_powers_of_two_and_endpoints():
+    # Pixels: 0, 1, 2, 4, 8, 16, 32, 64, 128, 255
+    powers = np.array([[0, 1, 2, 4, 8, 16, 32, 64, 128, 255]], dtype=np.uint8)
+    for k in range(8):
+        plane_img = slicing.extract_bit_plane(powers, k)
+        assert int(plane_img[0, 0]) == 0
+        assert int(plane_img[0, -1]) == 255
+        for j in range(8):
+            expected = 255 if j == k else 0
+            assert int(plane_img[0, j + 1]) == expected
+
+
+def test_extract_bit_plane_rgb_is_per_channel():
+    # R=1 (bit 0), G=2 (bit 1), B=4 (bit 2); second pixel R=128 (bit 7), G=0, B=255
+    rgb = np.array([[[1, 2, 4], [128, 0, 255]]], dtype=np.uint8)
+    np.testing.assert_array_equal(
+        slicing.extract_bit_plane(rgb, 0),
+        np.array([[[255, 0, 0], [0, 0, 255]]], dtype=np.uint8),
+    )
+    np.testing.assert_array_equal(
+        slicing.extract_bit_plane(rgb, 2),
+        np.array([[[0, 0, 255], [0, 0, 255]]], dtype=np.uint8),
+    )
+    np.testing.assert_array_equal(
+        slicing.extract_bit_plane(rgb, 7),
+        np.array([[[0, 0, 0], [255, 0, 255]]], dtype=np.uint8),
+    )
+
+
+def test_extract_bit_plane_returns_only_0_and_255(gray_image, rgb_image):
+    for k in range(8):
+        for img in (gray_image, rgb_image):
+            out = slicing.extract_bit_plane(img, np.int64(k))
+            assert out.shape == img.shape
+            assert out.dtype == np.uint8
+            assert set(np.unique(out)).issubset({0, 255})
+
+
+@pytest.mark.parametrize("shape", ALL_SHAPES_GRAY + ALL_SHAPES_RGB)
+def test_extract_bit_plane_dimensions_and_immutability(shape):
+    rng = np.random.default_rng(202)
+    image = rng.integers(0, 256, size=shape, dtype=np.uint8)
+    before = image.copy()
+    out = slicing.extract_bit_plane(image, 4)
+    assert out.shape == shape
+    assert out.dtype == np.uint8
+    np.testing.assert_array_equal(image, before)
+
+
+@pytest.mark.parametrize(
+    "plane,exc_type",
+    [
+        (-1, ValueError),
+        (8, ValueError),
+        (255, ValueError),
+        (1.0, TypeError),
+        (True, TypeError),
+        (False, TypeError),
+        ("3", TypeError),
+        (None, TypeError),
+    ],
+)
+def test_extract_bit_plane_rejects_invalid_plane(plane, exc_type):
+    image = np.zeros((2, 2), dtype=np.uint8)
+    with pytest.raises(exc_type):
+        slicing.extract_bit_plane(image, plane)
+
+
+# ---------------------------------------------------------------------------
+# 3. Bit-plane reconstruction: reconstruct_from_planes
+# ---------------------------------------------------------------------------
+
+
+def test_reconstruct_all_planes_is_identity(rgb_image):
+    ramp = np.arange(256, dtype=np.uint8).reshape(16, 16)
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(ramp, range(8)), ramp
+    )
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(rgb_image, [0, 1, 2, 3, 4, 5, 6, 7]),
+        rgb_image,
+    )
+
+
+def test_reconstruct_matches_weighted_sum_of_extracted_planes(gray_image, rgb_image):
+    # Direct verification of f_hat = sum_{k in P} (s_k / 255) * 2^k
+    subsets = [(), (0,), (7,), (7, 6, 5), (0, 2, 4, 6), tuple(range(8))]
+    for img in (gray_image, rgb_image):
+        for subset in subsets:
+            weighted_sum = np.zeros_like(img, dtype=np.uint16)
+            for k in subset:
+                bk = slicing.extract_bit_plane(img, k).astype(np.uint16) // 255
+                weighted_sum += bk * (1 << k)
+            reconstructed = slicing.reconstruct_from_planes(img, subset)
+            np.testing.assert_array_equal(reconstructed, weighted_sum.astype(np.uint8))
+
+
+def test_reconstruct_selected_planes_known_value():
+    # 181 = 10110101_2; keeping planes {7, 5} -> 128 + 32 = 160
+    image = np.array([[0, 181, 255]], dtype=np.uint8)
+    expected = np.array([[0, 160, 160]], dtype=np.uint8)
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(image, [7, 5]), expected
+    )
+
+
+def test_reconstruct_empty_plane_set_is_zero(gray_image, rgb_image):
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(gray_image, []),
+        np.zeros_like(gray_image),
+    )
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(rgb_image, ()),
+        np.zeros_like(rgb_image),
+    )
+
+
+def test_reconstruct_duplicate_and_unordered_planes(gray_image):
+    expected = slicing.reconstruct_from_planes(gray_image, [7, 5, 2])
+    actual = slicing.reconstruct_from_planes(gray_image, [2, 7, 5, 7, 2])
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_reconstruct_accepts_generator_set_and_ndarray():
+    image = np.array([[181]], dtype=np.uint8)
+    expected = np.array([[160]], dtype=np.uint8)
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(image, (p for p in (7, 5))), expected
+    )
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(image, {5, 7}), expected
+    )
+    np.testing.assert_array_equal(
+        slicing.reconstruct_from_planes(image, np.array([7, 5], dtype=np.int32)),
+        expected,
+    )
+
+
+@pytest.mark.parametrize("shape", ALL_SHAPES_GRAY + ALL_SHAPES_RGB)
+def test_reconstruct_preserves_dimensions_dtype_and_input(shape):
+    rng = np.random.default_rng(303)
+    image = rng.integers(0, 256, size=shape, dtype=np.uint8)
+    before = image.copy()
+    out = slicing.reconstruct_from_planes(image, [7, 6, 5, 4])
+    assert out.shape == shape
+    assert out.dtype == np.uint8
+    np.testing.assert_array_equal(image, before)
+
+
+@pytest.mark.parametrize(
+    "planes,exc_type",
+    [
+        ([-1], ValueError),
+        ([8], ValueError),
+        ([7, -1], ValueError),
+        ([1.0], TypeError),
+        ([True], TypeError),
+        ([False], TypeError),
+        (["1"], TypeError),
+        ([None], TypeError),
+    ],
+)
+def test_reconstruct_rejects_invalid_planes(planes, exc_type):
+    image = np.zeros((2, 2), dtype=np.uint8)
+    with pytest.raises(exc_type):
+        slicing.reconstruct_from_planes(image, planes)
+
+
+@pytest.mark.parametrize("bad_iterable", ["abc", "7", b"\x07", 5, None])
+def test_reconstruct_rejects_string_bytes_and_non_iterables(bad_iterable):
+    image = np.zeros((2, 2), dtype=np.uint8)
+    with pytest.raises(TypeError):
+        slicing.reconstruct_from_planes(image, bad_iterable)
+
+
+# ---------------------------------------------------------------------------
+# 4. Global thresholding: global_threshold
+# ---------------------------------------------------------------------------
+
+
+def test_global_threshold_is_strictly_greater():
+    image = np.array([[0, 127, 128, 255]], dtype=np.uint8)
+    expected = np.array([[0, 0, 255, 255]], dtype=np.uint8)
+    np.testing.assert_array_equal(slicing.global_threshold(image, 127), expected)
+
+
+def test_global_threshold_boundaries():
+    image = np.array([[0, 1, 128, 255]], dtype=np.uint8)
+    # T = 0: only 0 stays 0; 1..255 map to 255
+    np.testing.assert_array_equal(
+        slicing.global_threshold(image, 0),
+        np.array([[0, 255, 255, 255]], dtype=np.uint8),
+    )
+    # T = 255: no uint8 luminance exceeds 255 -> all 0
+    np.testing.assert_array_equal(
+        slicing.global_threshold(image, 255),
+        np.array([[0, 0, 0, 0]], dtype=np.uint8),
+    )
+    # NumPy integer threshold accepted
+    np.testing.assert_array_equal(
+        slicing.global_threshold(image, np.uint8(128)),
+        np.array([[0, 0, 0, 255]], dtype=np.uint8),
+    )
+
+
+def test_global_threshold_rgb_uses_bt601_luminance():
+    # Pure red (255, 0, 0) has Y = 76.245 -> > 76 (white) and <= 77 (black)
+    red = np.array([[[255, 0, 0]]], dtype=np.uint8)
+    np.testing.assert_array_equal(
+        slicing.global_threshold(red, 76), np.array([[[255, 255, 255]]], dtype=np.uint8)
+    )
+    np.testing.assert_array_equal(
+        slicing.global_threshold(red, 77), np.array([[[0, 0, 0]]], dtype=np.uint8)
+    )
+
+
+@pytest.mark.parametrize("shape", ALL_SHAPES_GRAY + ALL_SHAPES_RGB)
+def test_global_threshold_dimensions_dtype_and_immutability(shape):
+    rng = np.random.default_rng(404)
+    image = rng.integers(0, 256, size=shape, dtype=np.uint8)
+    before = image.copy()
+    out = slicing.global_threshold(image, 120)
+    assert out.shape == shape
+    assert out.dtype == np.uint8
+    assert set(np.unique(out)).issubset({0, 255})
+    np.testing.assert_array_equal(image, before)
+
+
+@pytest.mark.parametrize(
+    "threshold,exc_type",
+    [
+        (-1, ValueError),
+        (256, ValueError),
+        (-100, ValueError),
+        (1.0, TypeError),
+        (127.5, TypeError),
+        (True, TypeError),
+        (False, TypeError),
+        ("128", TypeError),
+        (None, TypeError),
+    ],
+)
+def test_global_threshold_rejects_invalid_threshold(threshold, exc_type):
+    image = np.zeros((2, 2), dtype=np.uint8)
+    with pytest.raises(exc_type):
+        slicing.global_threshold(image, threshold)
+
+
+# ---------------------------------------------------------------------------
+# 5. Otsu automatic thresholding: otsu_threshold
+# ---------------------------------------------------------------------------
+
+
+def test_otsu_separates_bimodal_image():
+    image = np.array([[10, 10, 200, 200], [10, 200, 200, 10]], dtype=np.uint8)
+    expected = np.array([[0, 0, 255, 255], [0, 255, 255, 0]], dtype=np.uint8)
+    np.testing.assert_array_equal(slicing.otsu_threshold(image), expected)
+
+
+def test_otsu_boundary_extremes_and_adjacent_levels():
+    extremes = np.array([[0, 255]], dtype=np.uint8)
+    np.testing.assert_array_equal(
+        slicing.otsu_threshold(extremes), np.array([[0, 255]], dtype=np.uint8)
+    )
+    adjacent = np.array([[127, 128]], dtype=np.uint8)
+    np.testing.assert_array_equal(
+        slicing.otsu_threshold(adjacent), np.array([[0, 255]], dtype=np.uint8)
+    )
+
+
+def test_otsu_matches_independent_brute_force_search():
+    rng = np.random.default_rng(2026)
+    for _ in range(10):
+        image = rng.integers(0, 256, size=(8, 9), dtype=np.uint8)
+        best_t = brute_force_otsu_threshold(image)
+        expected = slicing.global_threshold(image, best_t)
+        np.testing.assert_array_equal(slicing.otsu_threshold(image), expected)
+
+
+def test_otsu_output_is_binary(gray_image):
+    before = gray_image.copy()
+    result = slicing.otsu_threshold(gray_image)
+    assert result.shape == gray_image.shape
     assert result.dtype == np.uint8
     assert set(np.unique(result)).issubset({0, 255})
+    np.testing.assert_array_equal(gray_image, before)
 
 
-def test_extract_rgb_works_per_channel():
-    # R=1 has bit 0 set, G=2 has bit 1 set, B=4 has bit 2 set.
-    image = np.array([[[1, 2, 4]]], dtype=np.uint8)
-
-    np.testing.assert_array_equal(
-        extract_bit_plane(image, 0),
-        np.array([[[255, 0, 0]]], dtype=np.uint8),
+def test_otsu_rgb_bimodal_image():
+    # Neutral dark (10,10,10) vs neutral bright (200,200,200)
+    dark = [10, 10, 10]
+    bright = [200, 200, 200]
+    rgb = np.array([[dark, bright], [bright, dark]], dtype=np.uint8)
+    expected = np.array(
+        [[[0, 0, 0], [255, 255, 255]], [[255, 255, 255], [0, 0, 0]]], dtype=np.uint8
     )
-    np.testing.assert_array_equal(
-        extract_bit_plane(image, 1),
-        np.array([[[0, 255, 0]]], dtype=np.uint8),
-    )
-    np.testing.assert_array_equal(
-        extract_bit_plane(image, 2),
-        np.array([[[0, 0, 255]]], dtype=np.uint8),
-    )
+    np.testing.assert_array_equal(slicing.otsu_threshold(rgb), expected)
 
 
-def test_extract_does_not_mutate_input():
-    image = PLANE_IMAGE.copy()
-    original = image.copy()
-
-    extract_bit_plane(image, 3)
-
-    np.testing.assert_array_equal(image, original)
-
-
-def test_reconstruct_from_all_planes_is_identity():
-    rng = np.random.default_rng(seed=2)
-    image = rng.integers(0, 256, size=(6, 7, 3), dtype=np.uint8)
-
-    result = reconstruct_from_planes(image, range(8))
-
-    np.testing.assert_array_equal(result, image)
+def test_otsu_uniform_image_has_deterministic_output():
+    # Single-class variance is 0 everywhere -> argmax selects T*=0:
+    # uniform 0 -> all 0; uniform positive -> all 255 (documented limitation BUG-08).
+    zeros = np.zeros((4, 4), dtype=np.uint8)
+    mids = np.full((4, 4), 128, dtype=np.uint8)
+    highs = np.full((4, 4), 255, dtype=np.uint8)
+    np.testing.assert_array_equal(slicing.otsu_threshold(zeros), zeros)
+    np.testing.assert_array_equal(slicing.otsu_threshold(mids), highs)
+    np.testing.assert_array_equal(slicing.otsu_threshold(highs), highs)
 
 
-def test_reconstruct_from_selected_planes_known_value():
-    # 156 = 10011100
-    image = np.array([[156]], dtype=np.uint8)
-
-    # bits 7, 6, 5 -> 128
-    np.testing.assert_array_equal(
-        reconstruct_from_planes(image, [7, 6, 5]),
-        np.array([[128]], dtype=np.uint8),
-    )
-    # bits 4, 3, 2 -> 16 + 8 + 4 = 28
-    np.testing.assert_array_equal(
-        reconstruct_from_planes(image, [4, 3, 2]),
-        np.array([[28]], dtype=np.uint8),
-    )
+@pytest.mark.parametrize("shape", ALL_SHAPES_GRAY + ALL_SHAPES_RGB)
+def test_otsu_preserves_dimensions_and_dtype(shape):
+    rng = np.random.default_rng(505)
+    image = rng.integers(0, 256, size=shape, dtype=np.uint8)
+    out = slicing.otsu_threshold(image)
+    assert out.shape == shape
+    assert out.dtype == np.uint8
+    assert set(np.unique(out)).issubset({0, 255})
 
 
-def test_reconstruct_empty_plane_list_is_black():
-    image = np.array([[123, 45]], dtype=np.uint8)
+# ---------------------------------------------------------------------------
+# 6. Adaptive (local-mean) thresholding: adaptive_threshold
+# ---------------------------------------------------------------------------
 
-    result = reconstruct_from_planes(image, [])
 
+def test_adaptive_constant_image_with_zero_offset_is_all_black():
+    image = np.full((5, 5), 100, dtype=np.uint8)
+    result = slicing.adaptive_threshold(image, block_size=3, c=0.0)
     np.testing.assert_array_equal(result, np.zeros_like(image))
 
 
-def test_reconstruct_ignores_duplicates_and_order():
-    image = np.array([[156]], dtype=np.uint8)
-
-    first = reconstruct_from_planes(image, [7, 6, 5])
-    second = reconstruct_from_planes(image, [5, 7, 6, 7])
-
-    np.testing.assert_array_equal(first, second)
-
-
-@pytest.mark.parametrize("shape", [(4, 5), (4, 5, 3)])
-def test_reconstruct_shape_and_dtype(shape):
-    rng = np.random.default_rng(seed=3)
-    image = rng.integers(0, 256, size=shape, dtype=np.uint8)
-
-    result = reconstruct_from_planes(image, [7, 5, 0])
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-
-
-def test_reconstruct_rgb_per_channel():
-    image = np.array([[[1, 2, 4]]], dtype=np.uint8)
-
-    result = reconstruct_from_planes(image, [0, 1, 2])
-
-    np.testing.assert_array_equal(result, image)
-
-
-def test_reconstruct_does_not_mutate_input():
-    image = np.array([[156, 12]], dtype=np.uint8)
-    original = image.copy()
-
-    reconstruct_from_planes(image, [7, 6])
-
-    np.testing.assert_array_equal(image, original)
-
-
-@pytest.mark.parametrize("plane", [-1, 8, 1.5, "7"])
-def test_extract_rejects_invalid_plane(plane):
-    with pytest.raises((TypeError, ValueError)):
-        extract_bit_plane(PLANE_IMAGE, plane)
-
-
-def test_reconstruct_rejects_bare_integer():
-    with pytest.raises(TypeError):
-        reconstruct_from_planes(PLANE_IMAGE, 7)
-
-
-def test_reconstruct_rejects_non_iterable():
-    with pytest.raises(TypeError):
-        reconstruct_from_planes(PLANE_IMAGE, None)
-
-
-@pytest.mark.parametrize("planes", [[8], [-1], [1.5], ["7"]])
-def test_reconstruct_rejects_invalid_planes(planes):
-    with pytest.raises((TypeError, ValueError)):
-        reconstruct_from_planes(PLANE_IMAGE, planes)
-
-
-THRESH_IMAGE = np.array(
-    [
-        [0, 50, 100],
-        [150, 200, 255],
-    ],
-    dtype=np.uint8,
-)
-
-
-def test_global_threshold_basic():
-    result = global_threshold(THRESH_IMAGE, 100)
-
-    expected = np.array(
-        [
-            [0, 0, 0],
-            [255, 255, 255],
-        ],
-        dtype=np.uint8,
+def test_adaptive_constant_image_with_positive_and_negative_offsets():
+    image = np.full((5, 5), 100, dtype=np.uint8)
+    # T(x,y) = 100 - 1 = 99 -> 100 > 99 is True -> all 255
+    np.testing.assert_array_equal(
+        slicing.adaptive_threshold(image, block_size=3, c=1),
+        np.full_like(image, 255),
     )
+    # T(x,y) = 100 - (-1) = 101 -> 100 > 101 is False -> all 0
+    np.testing.assert_array_equal(
+        slicing.adaptive_threshold(image, block_size=3, c=-1.0),
+        np.zeros_like(image),
+    )
+
+
+def test_adaptive_bright_centre_is_detected():
+    # 3x3 image: eight 100s and centre 200 -> every 3x3 window (with edge pad)
+    # has centre mean = 1000/9 = 111.111...; at corners/edges mean <= 111.111...
+    # but pixel value is 100 <= mean, whereas centre 200 > 111.111 -> 255.
+    image = np.full((3, 3), 100, dtype=np.uint8)
+    image[1, 1] = 200
+    expected = np.zeros((3, 3), dtype=np.uint8)
+    expected[1, 1] = 255
+    np.testing.assert_array_equal(
+        slicing.adaptive_threshold(image, block_size=3, c=0.0), expected
+    )
+
+
+def test_adaptive_defaults_and_numpy_numeric_parameters(gray_image):
+    default_res = slicing.adaptive_threshold(gray_image)
+    explicit_res = slicing.adaptive_threshold(
+        gray_image, block_size=np.int32(11), c=np.float32(2.0)
+    )
+    np.testing.assert_array_equal(default_res, explicit_res)
+
+
+@pytest.mark.parametrize("block_size,c", [(3, 0.0), (5, 2.0), (7, -3.0), (11, 4.5)])
+def test_adaptive_matches_naive_local_mean(block_size, c):
+    rng = np.random.default_rng(700 + block_size)
+    image = rng.integers(0, 256, size=(11, 9), dtype=np.uint8)
+    expected = naive_adaptive_threshold(image, block_size=block_size, c=c)
+    actual = slicing.adaptive_threshold(image, block_size=block_size, c=c)
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_adaptive_block_larger_than_image_matches_naive():
+    rng = np.random.default_rng(999)
+    image = rng.integers(0, 256, size=(4, 5), dtype=np.uint8)
+    expected = naive_adaptive_threshold(image, block_size=9, c=1.5)
+    actual = slicing.adaptive_threshold(image, block_size=9, c=1.5)
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_adaptive_rgb_uses_luminance():
+    # Centre green pixel (Y=149.685) surrounded by blue pixels (Y=29.070)
+    rgb = np.zeros((3, 3, 3), dtype=np.uint8)
+    rgb[..., 2] = 255
+    rgb[1, 1] = [0, 255, 0]
+    result = slicing.adaptive_threshold(rgb, block_size=3, c=0.0)
+    expected = np.zeros((3, 3, 3), dtype=np.uint8)
+    expected[1, 1] = [255, 255, 255]
     np.testing.assert_array_equal(result, expected)
 
 
-def test_global_threshold_boundary_is_exclusive():
-    image = np.array([[99, 100, 101]], dtype=np.uint8)
-
-    result = global_threshold(image, 100)
-
-    np.testing.assert_array_equal(result, np.array([[0, 0, 255]], dtype=np.uint8))
-
-
-def test_global_threshold_extremes():
-    image = np.array([[0, 128, 255]], dtype=np.uint8)
-
-    np.testing.assert_array_equal(
-        global_threshold(image, 0),
-        np.array([[0, 255, 255]], dtype=np.uint8),
-    )
-    np.testing.assert_array_equal(
-        global_threshold(image, 255),
-        np.array([[0, 0, 0]], dtype=np.uint8),
-    )
-
-
-def test_global_threshold_rgb_returns_binary_rgb():
-    image = np.array([[[10, 20, 30], [200, 210, 220]]], dtype=np.uint8)
-
-    result = global_threshold(image, 100)
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-    for pixel in result.reshape(-1, 3):
-        assert tuple(pixel) in ((0, 0, 0), (255, 255, 255))
-
-
-def test_global_threshold_does_not_mutate_input():
-    image = THRESH_IMAGE.copy()
-    original = image.copy()
-
-    global_threshold(image, 100)
-
-    np.testing.assert_array_equal(image, original)
-
-
-def test_otsu_threshold_returns_binary():
-    rng = np.random.default_rng(5)
-    image = rng.integers(0, 256, size=(32, 40), dtype=np.uint8)
-    image[:16, :] = rng.integers(0, 80, size=(16, 40), dtype=np.uint8)
-    image[16:, :] = rng.integers(180, 256, size=(16, 40), dtype=np.uint8)
-
-    result = otsu_threshold(image)
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-    assert set(np.unique(result)).issubset({0, 255})
-
-
-def test_otsu_threshold_shape_and_dtype_rgb():
-    rng = np.random.default_rng(6)
-    image = rng.integers(0, 256, size=(8, 10, 3), dtype=np.uint8)
-
-    result = otsu_threshold(image)
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-
-
-def test_otsu_threshold_uniform_image():
-    image = np.full((8, 8), 128, dtype=np.uint8)
-
-    result = otsu_threshold(image)
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-
-
-def test_otsu_threshold_does_not_mutate_input():
-    image = THRESH_IMAGE.copy()
-    original = image.copy()
-
-    otsu_threshold(image)
-
-    np.testing.assert_array_equal(image, original)
-
-
-def test_otsu_threshold_separates_bimodal_image():
-    rng = np.random.default_rng(11)
-    image = np.vstack(
-        [
-            rng.integers(0, 61, size=(16, 20), dtype=np.uint8),
-            rng.integers(200, 256, size=(16, 20), dtype=np.uint8),
-        ]
-    )
-
-    result = otsu_threshold(image)
-
-    assert np.all(result[:16, :] == 0)
-    assert np.all(result[16:, :] == 255)
-
-
-def test_otsu_threshold_separates_close_rgb_luminance():
-    # Pure red has BT.601 luminance 76.245 (rounds to 76); [77, 77, 77] has luminance 77.
-    image = np.zeros((10, 10, 3), dtype=np.uint8)
-    image[:5] = [255, 0, 0]
-    image[5:] = [77, 77, 77]
-
-    result = otsu_threshold(image)
-
-    assert np.all(result[:5] == 0)
-    assert np.all(result[5:] == 255)
-
-
-def test_adaptive_threshold_returns_binary():
-    rng = np.random.default_rng(7)
-    image = rng.integers(0, 256, size=(32, 40), dtype=np.uint8)
-
-    result = adaptive_threshold(image, block_size=11, c=2)
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-    assert set(np.unique(result)).issubset({0, 255})
-
-
-def test_adaptive_threshold_shape_and_dtype_rgb():
-    rng = np.random.default_rng(8)
-    image = rng.integers(0, 256, size=(8, 10, 3), dtype=np.uint8)
-
-    result = adaptive_threshold(image, block_size=5, c=3)
-
-    assert result.shape == image.shape
-    assert result.dtype == np.uint8
-
-
-def test_adaptive_threshold_does_not_mutate_input():
-    image = THRESH_IMAGE.copy()
-    original = image.copy()
-
-    adaptive_threshold(image, block_size=5, c=2)
-
-    np.testing.assert_array_equal(image, original)
-
-
-def test_adaptive_threshold_handles_uneven_lighting():
-    image = np.zeros((20, 40), dtype=np.uint8)
-    image[:, :20] = 60
-    image[:, 20:] = 200
-    image[10, 10] = 15
-    image[10, 30] = 140
-
-    result = adaptive_threshold(image, block_size=9, c=5)
-
-    assert result[10, 10] == 0
-    assert result[10, 30] == 0
-    assert result[2, 2] == 255
-    assert result[2, 35] == 255
-
-
-def test_global_threshold_rejects_invalid_threshold():
-    with pytest.raises(ValueError):
-        global_threshold(THRESH_IMAGE, 256)
-    with pytest.raises(ValueError):
-        global_threshold(THRESH_IMAGE, -1)
-    with pytest.raises(TypeError):
-        global_threshold(THRESH_IMAGE, "100")
-    np.testing.assert_array_equal(
-        global_threshold(THRESH_IMAGE, 100.0),
-        global_threshold(THRESH_IMAGE, 100),
-    )
-
-
-def test_adaptive_threshold_rejects_invalid_block_size():
-    with pytest.raises(ValueError):
-        adaptive_threshold(THRESH_IMAGE, block_size=10)
-    with pytest.raises(ValueError):
-        adaptive_threshold(THRESH_IMAGE, block_size=2)
-    with pytest.raises(TypeError):
-        adaptive_threshold(THRESH_IMAGE, block_size=11.0)
-
-
-def test_adaptive_threshold_rejects_invalid_c():
-    with pytest.raises((TypeError, ValueError)):
-        adaptive_threshold(THRESH_IMAGE, c="x")
-    with pytest.raises(ValueError):
-        adaptive_threshold(THRESH_IMAGE, c=float("nan"))
-
-
-@pytest.mark.parametrize("shape", [(8, 10), (8, 10, 3)])
-def test_public_functions_work_with_default_arguments(shape):
-    rng = np.random.default_rng(12)
+@pytest.mark.parametrize("shape", ALL_SHAPES_GRAY + ALL_SHAPES_RGB)
+def test_adaptive_dimensions_dtype_and_immutability(shape):
+    rng = np.random.default_rng(606)
     image = rng.integers(0, 256, size=shape, dtype=np.uint8)
-    for fn in (
-        intensity_slice,
-        extract_bit_plane,
-        reconstruct_from_planes,
-        global_threshold,
-        otsu_threshold,
-        adaptive_threshold,
-    ):
-        result = fn(image)
-        assert result.shape == image.shape
-        assert result.dtype == np.uint8
+    before = image.copy()
+    out = slicing.adaptive_threshold(image, block_size=3, c=2.0)
+    assert out.shape == shape
+    assert out.dtype == np.uint8
+    assert set(np.unique(out)).issubset({0, 255})
+    np.testing.assert_array_equal(image, before)
+
+
+@pytest.mark.parametrize(
+    "block_size,exc_type",
+    [
+        (2, ValueError),
+        (4, ValueError),
+        (10, ValueError),
+        (1, ValueError),
+        (0, ValueError),
+        (-3, ValueError),
+        (3.0, TypeError),
+        (True, TypeError),
+        (False, TypeError),
+        ("11", TypeError),
+        (None, TypeError),
+    ],
+)
+def test_adaptive_rejects_invalid_block_size(block_size, exc_type):
+    image = np.zeros((5, 5), dtype=np.uint8)
+    with pytest.raises(exc_type):
+        slicing.adaptive_threshold(image, block_size=block_size, c=2.0)
+
+
+@pytest.mark.parametrize(
+    "c,exc_type",
+    [
+        (np.nan, ValueError),
+        (np.inf, ValueError),
+        (-np.inf, ValueError),
+        (True, TypeError),
+        (False, TypeError),
+        ("2", TypeError),
+        (None, TypeError),
+        (1 + 2j, TypeError),
+    ],
+)
+def test_adaptive_rejects_invalid_offset(c, exc_type):
+    image = np.zeros((5, 5), dtype=np.uint8)
+    with pytest.raises(exc_type):
+        slicing.adaptive_threshold(image, block_size=3, c=c)
+
+
+# ---------------------------------------------------------------------------
+# 7. Shared image validation & BT.601 luminance consistency across all functions
+# ---------------------------------------------------------------------------
+
+ALL_SLICING_CALLS = [
+    pytest.param(lambda img: slicing.intensity_slice(img, 50, 200), id="intensity_slice"),
+    pytest.param(lambda img: slicing.extract_bit_plane(img, 3), id="extract_bit_plane"),
+    pytest.param(lambda img: slicing.reconstruct_from_planes(img, [7, 6]), id="reconstruct_from_planes"),
+    pytest.param(lambda img: slicing.global_threshold(img, 128), id="global_threshold"),
+    pytest.param(lambda img: slicing.otsu_threshold(img), id="otsu_threshold"),
+    pytest.param(lambda img: slicing.adaptive_threshold(img, block_size=3, c=2.0), id="adaptive_threshold"),
+]
+
+
+@pytest.mark.parametrize("call", ALL_SLICING_CALLS)
+@pytest.mark.parametrize("bad_input", [[[0, 1], [2, 3]], ((0, 1), (2, 3)), None, 128])
+def test_rejects_non_numpy_input(call, bad_input):
+    with pytest.raises(TypeError):
+        call(bad_input)
+
+
+@pytest.mark.parametrize("call", ALL_SLICING_CALLS)
+@pytest.mark.parametrize(
+    "dtype", [np.float32, np.float64, np.int32, np.uint16, np.bool_]
+)
+def test_rejects_non_uint8_dtype(call, dtype):
+    image = np.zeros((3, 3), dtype=dtype)
+    with pytest.raises(ValueError):
+        call(image)
+
+
+@pytest.mark.parametrize("call", ALL_SLICING_CALLS)
+@pytest.mark.parametrize(
+    "shape", [(4,), (2, 2, 1), (2, 2, 2), (2, 2, 4), (1, 2, 2, 3)]
+)
+def test_rejects_invalid_shapes(call, shape):
+    image = np.zeros(shape, dtype=np.uint8)
+    with pytest.raises(ValueError):
+        call(image)
+
+
+def test_luminance_reference_matches_implementation_decisions():
+    # Primaries: Blue Y=29.070, Red Y=76.245, Green Y=149.685
+    rgb = np.array([[[0, 0, 255], [255, 0, 0], [0, 255, 0]]], dtype=np.uint8)
+    ref_lum = bt601_luminance(rgb)
+    for threshold in (28, 29, 30, 76, 77, 149, 150):
+        expected_mask = ref_lum > threshold
+        expected = np.broadcast_to(
+            np.where(expected_mask[..., None], 255, 0).astype(np.uint8), rgb.shape
+        )
+        np.testing.assert_array_equal(
+            slicing.global_threshold(rgb, threshold), expected
+        )

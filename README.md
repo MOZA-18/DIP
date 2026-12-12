@@ -77,10 +77,10 @@ dip-spatial-enhancer/
 │   └── algorithms/
 │       ├── intensity.py           # Point processing: Negative, Log, Gamma, Contrast Stretch
 │       ├── slicing.py             # Intensity/Gray-level slicing, Bit-plane slicing, Thresholding
-│       ├── histogram.py           # Histogram calculation, Equalization, Matching, CLAHE
+│       ├── histogram.py           # Histogram calculation, Equalization, and Matching
 │       ├── smoothing.py           # Custom 2D convolution, Box, Gaussian, Median, Min/Max filters
 │       ├── sharpening.py          # Laplacian, Unsharp Masking, High-Boost, Sobel/Prewitt
-│       └── noise.py               # Salt & Pepper, Gaussian, Speckle noise + Adaptive Median/Bilateral
+│       └── noise.py               # Salt & Pepper, Gaussian, Speckle noise + Bilateral denoising
 ├── docs/
 │   └── math_formulas.md           # Mathematical equations & explanations for the final report
 └── tests/
@@ -98,17 +98,17 @@ dip-spatial-enhancer/
 | **3** | **Controls & Histogram UI Developer** | `src/gui/control_panel.py`<br>`src/gui/histogram_panel.py` | Builds the `CTkTabview` sidebar (tabs for *Point*, *Histogram*, *Smoothing*, *Sharpening*, *Noise*) with `CTkSlider` parameter controls, and embeds live **Matplotlib Before/After histograms**. |
 | **4** | **Point Processing I (Intensity)** | `src/algorithms/intensity.py` | Implements pixel-wise intensity transforms from scratch: **Image Negative**, **Log Transformation**, **Power-Law (Gamma) Correction**, and **Piecewise-Linear Contrast Stretching**. |
 | **5** | **Point Processing II (Slicing)** | `src/algorithms/slicing.py` | Implements **Gray-Level / Intensity Slicing** (binary & background-preserving modes), **Bit-Plane Slicing** (extracting planes `0–7` and reconstructing from selected planes), and **Global/Adaptive Thresholding**. |
-| **6** | **Histogram Processing** | `src/algorithms/histogram.py` | Implements from scratch: **Histogram & CDF Computation**, **Global Histogram Equalization**, **Histogram Matching (Specification)** against a reference image, and **Local Histogram Equalization (CLAHE)**. |
+| **6** | **Histogram Processing** | `src/algorithms/histogram.py` | Implements from scratch: **Histogram & CDF Computation**, **Global Histogram Equalization**, and **Histogram Matching (Specification)** against a reference image. |
 | **7** | **Spatial Smoothing Filters** | `src/algorithms/smoothing.py` | Builds custom 2D border padding (`zero` & `reflect`) and vectorized spatial convolution; implements **Box (Averaging)**, **Weighted Gaussian**, **Median**, **Min**, and **Max** filters ($3\times3$, $5\times5$, $7\times7$). |
 | **8** | **Spatial Sharpening & Edges** | `src/algorithms/sharpening.py` | Implements derivative-based enhancement: **Laplacian Sharpening** (4-neighbor & 8-neighbor kernels), **Unsharp Masking**, **High-Boost Filtering**, and **Sobel / Prewitt** gradient magnitude sharpening. |
-| **9** | **Noise & Adaptive Denoising** | `src/algorithms/noise.py` | Builds noise generators (**Salt & Pepper**, **Gaussian**, **Speckle**) so the team can degrade images during live demos, plus **Adaptive Median** and **Bilateral** edge-preserving filters. |
+| **9** | **Noise & Edge-Preserving Denoising** | `src/algorithms/noise.py` | Builds noise generators (**Salt & Pepper**, **Gaussian**, **Speckle**) so the team can degrade images during live demos, plus the **Bilateral** edge-preserving filter. |
 | **10** | **QA Testing, Math Docs & Demo** | `tests/test_algorithms.py`<br>`docs/math_formulas.md` | Writes `pytest` unit tests for every algorithm module, catches `uint8` overflow/shape bugs, documents all mathematical formulas for the project report, and prepares demo test images. |
 
 ---
 
 ## 5. Mandatory Coding Rules & Developer Contract
 
-Every contributor **must** follow these 4 rules so modules integrate seamlessly:
+Every contributor **must** follow these 5 rules so modules integrate seamlessly:
 
 ### Rule 1: Strict Separation of Concerns
 * **Members 4–9** must **never** import `customtkinter` or `matplotlib` inside `src/algorithms/`.
