@@ -179,9 +179,9 @@ Each team member should fill in their name and role number below:
 | **2** | Main Window & Canvas Developer | Mohamed Salem |
 | **3** | Controls & Histogram UI Developer | Mohanad Galmad |
 | **4** | Point Processing I (Intensity) | Omar Mohamed |
-| **5** | Point Processing II (Slicing) | |
-| **6** | Histogram Processing | |
-| **7** | Spatial Smoothing Filters | |
-| **8** | Spatial Sharpening & Edges | |
-| **9** | Noise & Edge-Preserving Denoising | |
-| **10** | QA Testing, Math Docs & Demo | |
+| **5** | Point Processing II (Slicing) | Omar Osama |
+| **6** | Histogram Processing | Mohamed Ibrahim  |
+| **7** | Spatial Smoothing Filters | Youssef Sanad |
+| **8** | Spatial Sharpening & Edges | Omar Adel  |
+| **9** | Noise & Edge-Preserving Denoising | Kareem Tarek |
+| **10** | QA Testing, Math Docs & Demo | Youssef Mohamed|
