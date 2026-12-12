@@ -15,10 +15,10 @@ Concise developer reference for integrating Task 5 into the GUI (`src/gui/`), pi
 
 | Function | Signature & Defaults | RGB Strategy | Output Behaviour |
 | :--- | :--- | :--- | :--- |
-| `intensity_slice` | `(image, lower=100, upper=180, mode="binary")` | BT.601 luminance | `255` where `lower <= lum <= upper`; `0` (`"binary"`) or original pixels (`"preserve"`) outside |
-| `extract_bit_plane` | `(image, plane=7)` (`0..7`) | Per-channel bits | Binary `0` / `255` view of bit `plane` (`0` = LSB, `7` = MSB) |
-| `reconstruct_from_planes` | `(image, planes=(7, 6, 5))` (iterable of `0..7`) | Per-channel bits | Image keeping only bits in `planes` (`range(8)` = exact identity, `[]` = all `0`) |
-| `global_threshold` | `(image, threshold=128)` (`0..255`) | BT.601 luminance | `255` where `lum > threshold`, else `0` |
+| `intensity_slice` | `(image, lower, upper, mode="binary")` | BT.601 luminance | `255` where `lower <= lum <= upper`; `0` (`"binary"`) or original pixels (`"preserve"`) outside |
+| `extract_bit_plane` | `(image, plane)` (`0..7`) | Per-channel bits | Binary `0` / `255` view of bit `plane` (`0` = LSB, `7` = MSB) |
+| `reconstruct_from_planes` | `(image, planes)` (iterable of `0..7`) | Per-channel bits | Image keeping only bits in `planes` (`range(8)` = exact identity, `[]` = all `0`) |
+| `global_threshold` | `(image, threshold)` (`0..255`) | BT.601 luminance | `255` where `lum > threshold`, else `0` |
 | `otsu_threshold` | `(image)` | BT.601 luminance | Automatic global threshold maximizing between-class variance |
 | `adaptive_threshold` | `(image, block_size=11, c=2.0)` | BT.601 luminance | `255` where `lum > local_mean - c`, else `0` (`block_size` odd `>= 3`) |
 
@@ -63,5 +63,5 @@ bw_local  = adaptive_threshold(img, block_size=11, c=2.0)
 
 ## Validation & Math Reference
 
-- Invalid image types, non-`uint8` dtypes, empty arrays, invalid shapes, out-of-range float/int bounds/planes/thresholds, non-integer/even/`< 3` `block_size`, and non-finite `c` raise explicit `TypeError` or `ValueError`.
+- Invalid image types, non-`uint8` dtypes, invalid shapes, booleans passed as integers, out-of-range bounds/planes/thresholds, even or `< 3` `block_size`, non-finite `c`, and strings/non-iterables passed to `reconstruct_from_planes` raise explicit `TypeError` or `ValueError`.
 - See [math_formulas.md](./math_formulas.md) for the mathematical equations behind each method.
